@@ -126,6 +126,28 @@ func TestImageReference(t *testing.T) {
 	}
 }
 
+func TestVerboseIsOptIn(t *testing.T) {
+	quiet := buildStatefulSet(t, baseKeycloak(nil))
+	for _, arg := range quiet.Spec.Template.Spec.Containers[0].Args {
+		if arg == "--verbose" {
+			t.Error("default instance must not run with --verbose (SEC.9)")
+		}
+	}
+
+	cr := baseKeycloak(nil)
+	cr.Spec.Verbose = true
+	loud := buildStatefulSet(t, cr)
+	found := false
+	for _, arg := range loud.Spec.Template.Spec.Containers[0].Args {
+		if arg == "--verbose" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("spec.verbose: true must add --verbose")
+	}
+}
+
 func TestBuildSetsRestrictedSecurityContext(t *testing.T) {
 	tests := []struct {
 		name      string

@@ -185,6 +185,18 @@ func (ks *RHBKStatefulSet) decorateSizing() v12.ResourceRequirements {
 	return ks.Keycloak.Spec.Sizing.CalculateResourceLimits(ks.Keycloak.Spec.Instances)
 }
 
+// kcArgs builds the Keycloak launch arguments; --verbose is opt-in via
+// spec.verbose (SEC.9 / issue #13).
+func kcArgs(cr *v1alpha1.Keycloak) []string {
+	args := []string{
+		fmt.Sprintf("-Djgroups.dns.query=%s.%s", GetDiscoverySvcName(cr), cr.Namespace),
+	}
+	if cr.Spec.Verbose {
+		args = append(args, "--verbose")
+	}
+	return append(args, "start")
+}
+
 func (ks *RHBKStatefulSet) Build() error {
 	defaultLabels := map[string]string{}
 	resources.DecorateDefaultLabels(defaultLabels)
@@ -223,11 +235,7 @@ func (ks *RHBKStatefulSet) Build() error {
 						Image:           image,
 						ImagePullPolicy: pullPolicy,
 						SecurityContext: resources.RestrictedContainerSecurityContext(),
-						Args: []string{
-							fmt.Sprintf("-Djgroups.dns.query=%s.%s", GetDiscoverySvcName(ks.Keycloak), ks.Keycloak.Namespace),
-							"--verbose",
-							"start",
-						},
+						Args:            kcArgs(ks.Keycloak),
 						Ports: []v12.ContainerPort{
 							{
 								Name:          "https",

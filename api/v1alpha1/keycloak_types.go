@@ -28,6 +28,11 @@ type KeycloakSpec struct {
 	//+kubebuilder:default:="26.0-6"
 	Version string `json:"version,omitempty"`
 
+	// +optional
+	// Verbose opts the instance (and its realm import jobs) into Keycloak's
+	// --verbose debug logging; off by default for production hygiene.
+	Verbose bool `json:"verbose,omitempty"`
+
 	// +required
 	// PostgreSQL Database configurations
 	Database *PostgresDatabase `json:"database"`
