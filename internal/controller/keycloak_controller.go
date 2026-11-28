@@ -53,6 +53,7 @@ type KeycloakReconciler struct {
 //+kubebuilder:rbac:groups=route.openshift.io,resources=routes,verbs=get;list;watch;create;update
 // +kubebuilder:rbac:groups=route.openshift.io,resources=routes/custom-host,verbs=get;create;update;delete
 // +kubebuilder:rbac:groups=monitoring.coreos.com,resources=servicemonitors,verbs=get;list;create;update;delete;watch
+// +kubebuilder:rbac:groups=networking.k8s.io,resources=networkpolicies,verbs=get;list;watch;create;update
 
 func (r *KeycloakReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	logger := log.FromContext(ctx).WithName("keycloak-controller")
@@ -104,6 +105,15 @@ func (r *KeycloakReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	err = discoveryServiceResource.CreateOrUpdate(ctx, r.Client)
 	if err != nil {
 		return r.HandleError(ctx, cr, err, "Discovery service setup not ready")
+	}
+
+	networkPolicyResource := rhbk.RHBKNetworkPolicy{
+		Keycloak: cr,
+		Scheme:   r.Scheme,
+	}
+	err = networkPolicyResource.CreateOrUpdate(ctx, r.Client)
+	if err != nil {
+		return r.HandleError(ctx, cr, err, "Network policy setup not ready")
 	}
 
 	serviceMonitorResource := monitoring.NewServiceMonitor(cr, r.Scheme)
