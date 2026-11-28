@@ -129,6 +129,15 @@ lint: golangci-lint ## Run golangci-lint linter & yamllint
 lint-fix: golangci-lint ## Run golangci-lint linter and perform fixes
 	$(GOLANGCI_LINT) run --fix
 
+.PHONY: verify
+verify: test lint codegen-check ## Single validation gate (DX.1) — DoD, CI and the post-edit hook run this
+	@echo "✅ verify passed"
+
+.PHONY: codegen-check
+codegen-check: ## Fail if generated artifacts (CRDs, RBAC, deepcopy) are stale
+	@git diff --exit-code --stat config/crd config/rbac api/v1alpha1/zz_generated.deepcopy.go || \
+		{ echo "✗ generated artifacts out of date — commit the files 'make manifests generate' regenerated"; exit 1; }
+
 ##@ Build
 
 .PHONY: build

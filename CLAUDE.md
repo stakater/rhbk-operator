@@ -83,9 +83,10 @@ A coding change is done only when:
 - Docs moved with the code: roadmap story status, planning doc, any affected
   `docs/` content.
 
-There is no `make verify` umbrella target or edit-hook here yet (kube-ward has
-one) — adding it is a Draft DX story in the roadmap. Until then, run the targets
-yourself.
+`make verify` (test · lint · codegen-check) is the single gate: the DoD, CI's
+verify job, and the post-edit hook (`hack/verify-hook.sh`, wired in
+`.claude/settings.json`) all run it. "Done but unverified" should not be able
+to exist (DX.1).
 
 ## Go / operator conventions
 
