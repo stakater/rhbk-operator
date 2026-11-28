@@ -18,7 +18,7 @@ schedule.
 | nothing | **TLS** via OpenShift service-CA, reencrypt **Route**, **ServiceMonitor** |
 | `database` (secret refs) | PostgreSQL wiring, connection pool |
 | `KeycloakImport` CR | Realm import job with **secret substitution** into the realm JSON |
-| `providers` | Custom SPI JARs fetched into the Keycloak classpath |
+| `providers` | Custom SPI JARs fetched into the Keycloak classpath, verified against a required `sha256` |
 | `sizing` (logins/sec, grants/sec) | CPU/memory computed from [Keycloak's sizing model](https://www.keycloak.org/high-availability/concepts-memory-and-cpu-sizing) |
 
 ## Prerequisites

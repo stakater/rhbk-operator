@@ -287,6 +287,12 @@ spec:
                   properties:
                     name:
                       type: string
+                    sha256:
+                      description: |-
+                        SHA256 is the required hex digest of the provider JAR; the download
+                        init container verifies it and fails closed on mismatch.
+                      pattern: ^[a-fA-F0-9]{64}$
+                      type: string
                     url:
                       properties:
                         secret:
@@ -318,6 +324,7 @@ spec:
                       type: object
                   required:
                   - name
+                  - sha256
                   - url
                   type: object
                 type: array

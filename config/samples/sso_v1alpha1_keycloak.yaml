@@ -45,3 +45,6 @@ spec:
 #    - name: custom-spi.jar
 #      url:
 #        value: "https://github.com/example/custom-spi.jar"
+#      # required: hex sha256 of the JAR; the init container verifies it
+#      # and refuses to start Keycloak on mismatch
+#      sha256: "<sha256 of custom-spi.jar>"

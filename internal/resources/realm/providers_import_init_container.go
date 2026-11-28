@@ -21,7 +21,13 @@ func GetInitContainer(cr *v1alpha1.Keycloak) []v1.Container {
 		return nil
 	}
 
-	runArg := fmt.Sprintf("mkdir -p %s; curl -LJ --show-error --cacert %s/ca-bundle.crt", ProvidersPATH, constants.TrustedCaVolumeMountPath)
+	// Fail closed: any download or checksum failure must fail the init
+	// container (issue #5 / SEC.2). PROVIDERS_DIR is overridable only so
+	// tests can execute this script against a temp dir.
+	script := "set -euo pipefail\n"
+	script += fmt.Sprintf("PROVIDERS_DIR=\"${PROVIDERS_DIR:-%s}\"\n", ProvidersPATH)
+	script += "mkdir -p \"$PROVIDERS_DIR\"\n"
+
 	downloadContainer := v1.Container{
 		Name:            "fetch",
 		Image:           BusyboxImage,
@@ -61,12 +67,15 @@ func GetInitContainer(cr *v1alpha1.Keycloak) []v1.Container {
 			})
 		}
 
-		runArg += fmt.Sprintf(" -o %s/%s $(%s)", ProvidersPATH, p.Name, envName)
+		script += fmt.Sprintf("curl -Lf --show-error --cacert %s/ca-bundle.crt -o \"$PROVIDERS_DIR/%s\" \"${%s}\"\n",
+			constants.TrustedCaVolumeMountPath, p.Name, envName)
+		script += fmt.Sprintf("echo \"%s  $PROVIDERS_DIR/%s\" | sha256sum -c -\n",
+			strings.ToLower(p.SHA256), p.Name)
 	}
 
 	downloadContainer.Args = []string{
 		"-c",
-		runArg,
+		script,
 	}
 	return []v1.Container{
 		downloadContainer,
