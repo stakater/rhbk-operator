@@ -89,7 +89,7 @@ func AssertError(err error, msg ...string) {
 
 func GetKind(obj interface{}) string {
 	t := reflect.TypeOf(obj)
-	if t.Kind() == reflect.Ptr {
+	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
 	return t.Name()
