@@ -52,8 +52,10 @@ func (ki *KeycloakImportSpec) HasSecretReference(secretName string) bool {
 }
 
 type KeycloakInstance struct {
+	// +kubebuilder:validation:MinLength=1
 	Namespace string `json:"namespace"`
-	Name      string `json:"name"`
+	// +kubebuilder:validation:MinLength=1
+	Name string `json:"name"`
 }
 
 const (

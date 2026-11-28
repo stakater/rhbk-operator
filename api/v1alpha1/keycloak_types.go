@@ -24,8 +24,10 @@ import (
 // KeycloakSpec defines the desired state of Keycloak
 type KeycloakSpec struct {
 	// +optional
-	// Keycloak version to install; default is 26.0-6
+	// Keycloak version to install; default is 26.0-6.
+	// Takes a tag (26.0-6), tag@sha256:<digest>, or bare sha256:<digest>.
 	//+kubebuilder:default:="26.0-6"
+	// +kubebuilder:validation:Pattern=`^(sha256:[a-fA-F0-9]{64}|[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}(@sha256:[a-fA-F0-9]{64})?)$`
 	Version string `json:"version,omitempty"`
 
 	// +optional
@@ -43,6 +45,7 @@ type KeycloakSpec struct {
 
 	// +required
 	// Number of instances
+	// +kubebuilder:validation:Minimum=1
 	Instances *int32 `json:"instances"`
 
 	// +optional
@@ -115,19 +118,26 @@ type Features struct {
 }
 
 type PostgresDatabase struct {
+	// +kubebuilder:validation:XValidation:rule="has(self.value) || has(self.secret)",message="host needs a value or a secret reference"
 	Host SecretOption `json:"host"`
+	// +kubebuilder:validation:XValidation:rule="has(self.value) || has(self.secret)",message="port needs a value or a secret reference"
 	Port SecretOption `json:"port"`
+	// +kubebuilder:validation:XValidation:rule="has(self.value) || has(self.secret)",message="user needs a value or a secret reference"
 	User SecretOption `json:"user"`
 	// +kubebuilder:validation:XValidation:rule="!has(self.value)",message="credentials must be a secret reference (secret:), not an inline value"
+	// +kubebuilder:validation:XValidation:rule="has(self.secret)",message="database password must reference a secret"
 	Password SecretOption `json:"password"`
 }
 
+// +kubebuilder:validation:XValidation:rule="!(has(self.value) && has(self.secret))",message="set value or secret, not both"
+// +kubebuilder:validation:XValidation:rule="has(self.value) || has(self.secret)",message="a substitution needs a value or a secret reference"
 type SecretOptionVar struct {
 	Name   string                `json:"name"`
 	Value  string                `json:"value,omitempty"`
 	Secret *v1.SecretKeySelector `json:"secret,omitempty"`
 }
 
+// +kubebuilder:validation:XValidation:rule="!(has(self.value) && has(self.secret))",message="set value or secret, not both"
 type SecretOption struct {
 	Value  string                `json:"value,omitempty"`
 	Secret *v1.SecretKeySelector `json:"secret,omitempty"`
