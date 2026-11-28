@@ -90,6 +90,12 @@ type NetworkConfig struct {
 type Provider struct {
 	Name string       `json:"name"`
 	URL  SecretOption `json:"url"`
+
+	// SHA256 is the required hex digest of the provider JAR; the download
+	// init container verifies it and fails closed on mismatch.
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:Pattern=`^[a-fA-F0-9]{64}$`
+	SHA256 string `json:"sha256"`
 }
 
 type AdminUser struct {

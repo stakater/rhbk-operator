@@ -37,6 +37,7 @@ var _ = Describe("Keycloak Controller", func() {
 	Context("When reconciling a resource", func() {
 		const resourceName = "test-resource"
 		const resourceNs = "rhbk-instance"
+		const providerSHA256 = "b5bb9d8014a0f9b1d61e21e796d78dccdf1352f23cd32812f4850b878ae4944c"
 
 		ctx := context.Background()
 
@@ -58,8 +59,9 @@ var _ = Describe("Keycloak Controller", func() {
 					},
 					Providers: []ssov1alpha1.Provider{
 						{
-							Name: "keycloak-metrics-spi-6.0.0.jar",
-							URL:  ssov1alpha1.SecretOption{Value: "https://github.com/stakater/keycloak-metrics-spi/releases/download/6.0.0/keycloak-metrics-spi-6.0.0.jar"},
+							Name:   "keycloak-metrics-spi-6.0.0.jar",
+							URL:    ssov1alpha1.SecretOption{Value: "https://github.com/stakater/keycloak-metrics-spi/releases/download/6.0.0/keycloak-metrics-spi-6.0.0.jar"},
+							SHA256: providerSHA256,
 						},
 					},
 				},
@@ -104,10 +106,34 @@ var _ = Describe("Keycloak Controller", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(statefulSet.Spec.Template.Spec.InitContainers).To(HaveLen(1))
-			Expect(statefulSet.Spec.Template.Spec.InitContainers[0].Args).To(Equal([]string{
-				"-c",
-				"mkdir -p /opt/keycloak/providers; curl -LJ --show-error --cacert conf/truststores/ca-bundle.crt -o /opt/keycloak/providers/keycloak-metrics-spi-6.0.0.jar $(KEYCLOAK_METRICS_SPI_6_0_0_JAR)",
-			}))
+			script := statefulSet.Spec.Template.Spec.InitContainers[0].Args[1]
+			Expect(script).To(ContainSubstring("set -euo pipefail"))
+			Expect(script).To(ContainSubstring(
+				`curl -Lf --show-error --cacert conf/truststores/ca-bundle.crt -o "$PROVIDERS_DIR/keycloak-metrics-spi-6.0.0.jar" "${KEYCLOAK_METRICS_SPI_6_0_0_JAR}"`))
+			Expect(script).To(ContainSubstring(
+				providerSHA256 + `  $PROVIDERS_DIR/keycloak-metrics-spi-6.0.0.jar" | sha256sum -c -`))
+		})
+
+		It("should reject a provider without sha256 at admission", func() {
+			noSHA := &ssov1alpha1.Keycloak{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "test-resource-nosha",
+					Namespace: resourceNs,
+				},
+				Spec: ssov1alpha1.KeycloakSpec{
+					Instances: &[]int32{1}[0],
+					Providers: []ssov1alpha1.Provider{
+						{
+							Name: "spi.jar",
+							URL:  ssov1alpha1.SecretOption{Value: "https://example.com/spi.jar"},
+						},
+					},
+				},
+			}
+			err := k8sClient.Create(ctx, noSHA)
+			Expect(err).To(HaveOccurred())
+			Expect(errors.IsInvalid(err)).To(BeTrue(), "expected schema rejection, got: %v", err)
+			Expect(err.Error()).To(ContainSubstring("sha256"))
 		})
 
 		It("should successfully reconcile resources", func() {
