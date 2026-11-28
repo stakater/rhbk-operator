@@ -100,6 +100,7 @@ type Provider struct {
 
 type AdminUser struct {
 	Username SecretOption `json:"username,omitempty"`
+	// +kubebuilder:validation:XValidation:rule="!has(self.value)",message="credentials must be a secret reference (secret:), not an inline value"
 	Password SecretOption `json:"password,omitempty"`
 }
 
@@ -109,9 +110,10 @@ type Features struct {
 }
 
 type PostgresDatabase struct {
-	Host     SecretOption `json:"host"`
-	Port     SecretOption `json:"port"`
-	User     SecretOption `json:"user"`
+	Host SecretOption `json:"host"`
+	Port SecretOption `json:"port"`
+	User SecretOption `json:"user"`
+	// +kubebuilder:validation:XValidation:rule="!has(self.value)",message="credentials must be a secret reference (secret:), not an inline value"
 	Password SecretOption `json:"password"`
 }
 

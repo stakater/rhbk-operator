@@ -53,10 +53,13 @@ var _ = Describe("Keycloak Controller", func() {
 				Spec: ssov1alpha1.KeycloakSpec{
 					Instances: &[]int32{1}[0],
 					Database: &ssov1alpha1.PostgresDatabase{
-						Host:     ssov1alpha1.SecretOption{Value: "rhbk-pguser-rhbk"},
-						Port:     ssov1alpha1.SecretOption{Value: "5432"},
-						User:     ssov1alpha1.SecretOption{Value: "rhbk"},
-						Password: ssov1alpha1.SecretOption{Value: "rhbk"},
+						Host: ssov1alpha1.SecretOption{Value: "rhbk-pguser-rhbk"},
+						Port: ssov1alpha1.SecretOption{Value: "5432"},
+						User: ssov1alpha1.SecretOption{Value: "rhbk"},
+						Password: ssov1alpha1.SecretOption{Secret: &v1.SecretKeySelector{
+							LocalObjectReference: v1.LocalObjectReference{Name: "rhbk-pguser-rhbk"},
+							Key:                  "password",
+						}},
 					},
 					Providers: []ssov1alpha1.Provider{
 						{
@@ -139,6 +142,48 @@ var _ = Describe("Keycloak Controller", func() {
 			Expect(jgroups.From[0].PodSelector).NotTo(BeNil())
 			Expect(jgroups.From[0].NamespaceSelector).To(BeNil(),
 				"jgroups must not be reachable from other namespaces")
+		})
+
+		It("should reject inline credential values at admission", func() {
+			for field, spec := range map[string]ssov1alpha1.KeycloakSpec{
+				"admin password": {
+					Instances: &[]int32{1}[0],
+					Admin: ssov1alpha1.AdminUser{
+						Username: ssov1alpha1.SecretOption{Value: "admin"},
+						Password: ssov1alpha1.SecretOption{Value: "hunter2"},
+					},
+					Database: &ssov1alpha1.PostgresDatabase{
+						Host: ssov1alpha1.SecretOption{Value: "db"},
+						Port: ssov1alpha1.SecretOption{Value: "5432"},
+						User: ssov1alpha1.SecretOption{Value: "rhbk"},
+						Password: ssov1alpha1.SecretOption{Secret: &v1.SecretKeySelector{
+							LocalObjectReference: v1.LocalObjectReference{Name: "db"},
+							Key:                  "password",
+						}},
+					},
+				},
+				"database password": {
+					Instances: &[]int32{1}[0],
+					Database: &ssov1alpha1.PostgresDatabase{
+						Host:     ssov1alpha1.SecretOption{Value: "db"},
+						Port:     ssov1alpha1.SecretOption{Value: "5432"},
+						User:     ssov1alpha1.SecretOption{Value: "rhbk"},
+						Password: ssov1alpha1.SecretOption{Value: "hunter2"},
+					},
+				},
+			} {
+				inline := &ssov1alpha1.Keycloak{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "test-resource-inline-cred",
+						Namespace: resourceNs,
+					},
+					Spec: spec,
+				}
+				err := k8sClient.Create(ctx, inline)
+				Expect(err).To(HaveOccurred(), "inline %s must be rejected", field)
+				Expect(errors.IsInvalid(err)).To(BeTrue(), "expected schema rejection for inline %s, got: %v", field, err)
+				Expect(err.Error()).To(ContainSubstring("secret reference"))
+			}
 		})
 
 		It("should reject a provider without sha256 at admission", func() {

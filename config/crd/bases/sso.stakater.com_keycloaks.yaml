@@ -107,6 +107,10 @@ spec:
                       value:
                         type: string
                     type: object
+                    x-kubernetes-validations:
+                    - message: credentials must be a secret reference (secret:), not
+                        an inline value
+                      rule: '!has(self.value)'
                   username:
                     properties:
                       secret:
@@ -198,6 +202,10 @@ spec:
                       value:
                         type: string
                     type: object
+                    x-kubernetes-validations:
+                    - message: credentials must be a secret reference (secret:), not
+                        an inline value
+                      rule: '!has(self.value)'
                   port:
                     properties:
                       secret:
