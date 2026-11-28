@@ -31,10 +31,8 @@ rules:
   - statefulsets
   verbs:
   - create
-  - delete
   - get
   - list
-  - patch
   - update
   - watch
 - apiGroups:
@@ -46,7 +44,6 @@ rules:
   - delete
   - get
   - list
-  - update
   - watch
 - apiGroups:
   - monitoring.coreos.com
@@ -54,7 +51,6 @@ rules:
   - servicemonitors
   verbs:
   - create
-  - delete
   - get
   - list
   - update
@@ -85,20 +81,15 @@ rules:
   - routes/custom-host
   verbs:
   - create
-  - delete
   - get
   - update
 - apiGroups:
   - sso.stakater.com
   resources:
   - keycloakimports
-  - keycloaks
   verbs:
-  - create
-  - delete
   - get
   - list
-  - patch
   - update
   - watch
 - apiGroups:
@@ -115,5 +106,12 @@ rules:
   - keycloaks/status
   verbs:
   - get
-  - patch
   - update
+- apiGroups:
+  - sso.stakater.com
+  resources:
+  - keycloaks
+  verbs:
+  - get
+  - list
+  - watch

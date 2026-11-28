@@ -54,12 +54,15 @@ type KeycloakImportReconciler struct {
 	logger logr.Logger
 }
 
-//+kubebuilder:rbac:groups=sso.stakater.com,resources=keycloakimports,verbs=get;list;watch;create;update;patch;delete
-//+kubebuilder:rbac:groups=sso.stakater.com,resources=keycloakimports/status,verbs=get;update;patch
+// Verbs are the audited minimum — see docs/planning/sec-5-narrow-clusterrole.md
+// and the pinning test in rbac_policy_test.go before widening any of them.
+// The cluster-wide secrets grant is the documented trust boundary (OPERATOR.md).
+//+kubebuilder:rbac:groups=sso.stakater.com,resources=keycloakimports,verbs=get;list;watch;update
+//+kubebuilder:rbac:groups=sso.stakater.com,resources=keycloakimports/status,verbs=get;update
 //+kubebuilder:rbac:groups=sso.stakater.com,resources=keycloakimports/finalizers,verbs=update
 //+kubebuilder:rbac:groups=sso.stakater.com,resources=keycloaks,verbs=get;list;watch
 //+kubebuilder:rbac:groups=sso.stakater.com,resources=keycloaks/status,verbs=get
-//+kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;update;delete
+//+kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;delete
 //+kubebuilder:rbac:groups=core,resources=secrets,verbs=get;list;watch;create;update;delete
 //+kubebuilder:rbac:groups=apps,resources=statefulsets,verbs=get;list;watch;update
 
