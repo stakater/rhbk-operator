@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	v1 "k8s.io/api/apps/v1"
 	v12 "k8s.io/api/core/v1"
@@ -30,6 +31,24 @@ type RHBKStatefulSet struct {
 
 func GetStatefulSetName(cr *v1alpha1.Keycloak) string {
 	return cr.Name
+}
+
+const rhbkImageRepo = "registry.redhat.io/rhbk/keycloak-rhel9"
+
+// ImageReference resolves spec.version into an image reference and pull
+// policy (SEC.6 / issue #9). A version carrying a sha256 digest pins the
+// exact bytes, so IfNotPresent is deterministic; a mutable tag keeps
+// PullAlways and the digest form is the documented production
+// recommendation.
+func ImageReference(version string) (string, v12.PullPolicy) {
+	switch {
+	case strings.HasPrefix(version, "sha256:"):
+		return fmt.Sprintf("%s@%s", rhbkImageRepo, version), v12.PullIfNotPresent
+	case strings.Contains(version, "@sha256:"):
+		return fmt.Sprintf("%s:%s", rhbkImageRepo, version), v12.PullIfNotPresent
+	default:
+		return fmt.Sprintf("%s:%s", rhbkImageRepo, version), v12.PullAlways
+	}
 }
 
 func getENV(name string, selector v1alpha1.SecretOption) v12.EnvVar {
@@ -170,6 +189,8 @@ func (ks *RHBKStatefulSet) Build() error {
 	defaultLabels := map[string]string{}
 	resources.DecorateDefaultLabels(defaultLabels)
 
+	image, pullPolicy := ImageReference(ks.Keycloak.Spec.Version)
+
 	ks.Resource.Labels = defaultLabels
 	ks.Resource.Spec = v1.StatefulSetSpec{
 		Replicas: ks.Keycloak.Spec.Instances,
@@ -199,8 +220,8 @@ func (ks *RHBKStatefulSet) Build() error {
 				Containers: []v12.Container{
 					{
 						Name:            constants.RHBKContainerName,
-						Image:           fmt.Sprintf("registry.redhat.io/rhbk/keycloak-rhel9:%s", ks.Keycloak.Spec.Version),
-						ImagePullPolicy: v12.PullAlways,
+						Image:           image,
+						ImagePullPolicy: pullPolicy,
 						SecurityContext: resources.RestrictedContainerSecurityContext(),
 						Args: []string{
 							fmt.Sprintf("-Djgroups.dns.query=%s.%s", GetDiscoverySvcName(ks.Keycloak), ks.Keycloak.Namespace),
