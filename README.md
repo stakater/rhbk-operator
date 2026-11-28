@@ -14,7 +14,7 @@ schedule.
 
 | You declare | The operator handles |
 |---|---|
-| `instances`, `version` | StatefulSet, Infinispan clustering (JGroups DNS ping), probes, rolling updates |
+| `instances`, `version` | StatefulSet, Infinispan clustering (JGroups DNS ping), probes, rolling updates. `version` takes a tag (`26.0-6`) or — recommended in production — a digest (`26.0-6@sha256:…`), which pins the exact bytes and switches the pull policy to `IfNotPresent` |
 | nothing | **TLS** via OpenShift service-CA, reencrypt **Route**, **ServiceMonitor** |
 | `database` (secret refs) | PostgreSQL wiring, connection pool |
 | `KeycloakImport` CR | Realm import job with **secret substitution** into the realm JSON |
