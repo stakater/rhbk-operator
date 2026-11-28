@@ -66,6 +66,9 @@ var _ = BeforeSuite(func() {
 		CRDDirectoryPaths: []string{
 			filepath.Join("..", "..", "config", "crd", "bases"),
 			filepath.Join(build.Default.GOPATH, "pkg", "mod", "github.com", "openshift", "api@v0.0.0-20250305144515-529099f6d7a6", "route", "v1", "zz_generated.crd-manifests"),
+			// Vendored third-party CRDs (ServiceMonitor) — TEST.1, #27: without
+			// this, ServiceMonitor creation silently failed in every test run.
+			filepath.Join("..", "..", "test", "crds"),
 		},
 		ErrorIfCRDPathMissing: true,
 

@@ -52,6 +52,12 @@ epic is what makes the TEN epic safe to offer.
 |---|---|
 | **FIX.1** — As an operator of the operator, I want `HasSecretReference` to tolerate substitutions without a Secret ref, so that one malformed `KeycloakImport` cannot panic the controller for the whole cluster. **Done:** nil-safe; regression test with value-only substitution; fuzz-ish table over substitution shapes. [Plan](planning/fix-1-substitution-nil-panic.md) · closes #11 | ✅ Done |
 
+## Epic TEST — failure-mode coverage
+
+| Story | Status |
+|---|---|
+| **TEST.1** — As an operator of the operator, I want every failure mode a team can trigger (missing substitution secrets, broken realm templates) to be covered by envtest, asserting both the behavior (nothing created) and the Ready condition message, so that error handling is a tested contract instead of a hope. **Done:** missing-secret and bad-template imports leave Ready=False with the documented message and create nothing; watch mappers (secret/RHBK/job → import requests) pinned by tests; ServiceMonitor creation asserted. [Plan](planning/test-1-negative-paths.md) · closes #27 | ✅ Done |
+
 ## Epic DX — developer experience
 
 | Story | Status |
