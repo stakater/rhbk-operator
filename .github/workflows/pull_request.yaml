@@ -11,6 +11,16 @@ on:
       - 'examples/**'
 
 jobs:
+  verify:
+    name: make verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make verify
+
   operator-pull-request:
     name: Operator Pull Request
     uses: stakater/.github/.github/workflows/operator_pull_request.yaml@main

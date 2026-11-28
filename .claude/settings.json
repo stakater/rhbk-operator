@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/hack/verify-hook.sh\"",
+            "timeout": 600,
+            "statusMessage": "make verify (DX.1 post-edit gate)"
+          }
+        ]
+      }
+    ]
+  }
+}
