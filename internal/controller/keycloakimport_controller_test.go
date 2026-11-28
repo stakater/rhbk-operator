@@ -196,6 +196,159 @@ var _ = Describe("KeycloakImport Controller", func() {
 			Expect(keycloakImport.Status.IsReady()).To(BeTrue())
 		})
 
+		It("should fail closed when a substitution secret is missing", func() {
+			kcKey := kclient.ObjectKeyFromObject(keycloak)
+			ReconcileKeycloak(ctx, kcKey)
+			FakeStatefulSetReady(ctx, kclient.ObjectKey{
+				Name:      rhbk.GetStatefulSetName(keycloak),
+				Namespace: keycloak.Namespace,
+			})
+			SetKeycloakReady(ctx, kcKey, metav1.ConditionTrue)
+
+			broken := &ssov1alpha1.KeycloakImport{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "import-missing-secret",
+					Namespace: "rhbk-import",
+				},
+				Spec: ssov1alpha1.KeycloakImportSpec{
+					KeycloakInstance: ssov1alpha1.KeycloakInstance{
+						Name:      keycloak.Name,
+						Namespace: keycloak.Namespace,
+					},
+					JSON: `{"realm": "%CLIENT_SECRET%"}`,
+					Substitutions: []ssov1alpha1.SecretOptionVar{
+						{
+							Name: "CLIENT_SECRET",
+							Secret: &v1.SecretKeySelector{
+								LocalObjectReference: v1.LocalObjectReference{Name: "does-not-exist"},
+								Key:                  "secret",
+							},
+						},
+					},
+				},
+			}
+			Expect(k8sClient.Create(ctx, broken)).To(Succeed())
+			defer DeleteIfExist(ctx, broken)
+
+			ReconcileKeycloakImport(ctx, broken)
+
+			Expect(broken.Status.IsReady()).To(BeFalse())
+			Expect(broken.Status.ConditionMsg(apis.ReconcileSuccess)).To(ContainSubstring("Realm secret not ready"))
+
+			By("no import secret and no job may exist in the target namespace")
+			Expect(GetImportSecret(ctx, broken)).To(BeNil())
+			Expect(GetImportJob(ctx, broken)).To(BeNil())
+		})
+
+		It("should fail closed when the realm JSON references an undefined variable", func() {
+			kcKey := kclient.ObjectKeyFromObject(keycloak)
+			ReconcileKeycloak(ctx, kcKey)
+			FakeStatefulSetReady(ctx, kclient.ObjectKey{
+				Name:      rhbk.GetStatefulSetName(keycloak),
+				Namespace: keycloak.Namespace,
+			})
+			SetKeycloakReady(ctx, kcKey, metav1.ConditionTrue)
+
+			broken := &ssov1alpha1.KeycloakImport{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "import-bad-template",
+					Namespace: "rhbk-import",
+				},
+				Spec: ssov1alpha1.KeycloakImportSpec{
+					KeycloakInstance: ssov1alpha1.KeycloakInstance{
+						Name:      keycloak.Name,
+						Namespace: keycloak.Namespace,
+					},
+					// References a variable no substitution defines
+					JSON: `{"realm": "%UNDEFINED_VAR%"}`,
+				},
+			}
+			Expect(k8sClient.Create(ctx, broken)).To(Succeed())
+			defer DeleteIfExist(ctx, broken)
+
+			ReconcileKeycloakImport(ctx, broken)
+
+			Expect(broken.Status.IsReady()).To(BeFalse())
+			Expect(broken.Status.ConditionMsg(apis.ReconcileSuccess)).To(ContainSubstring("Realm secret not ready"))
+			Expect(GetImportSecret(ctx, broken)).To(BeNil())
+			Expect(GetImportJob(ctx, broken)).To(BeNil())
+		})
+
+		It("should map watched objects to the imports that depend on them", func() {
+			r := &KeycloakImportReconciler{Client: k8sClient, Scheme: k8sClient.Scheme()}
+			importKey := kclient.ObjectKeyFromObject(keycloakImport)
+			wantRequest := reconcile.Request{NamespacedName: importKey}
+
+			By("a secret a substituting import references maps to that import")
+			substituting := &ssov1alpha1.KeycloakImport{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "substituting-import",
+					Namespace: "rhbk-import",
+				},
+				Spec: ssov1alpha1.KeycloakImportSpec{
+					KeycloakInstance: ssov1alpha1.KeycloakInstance{
+						Name:      keycloak.Name,
+						Namespace: keycloak.Namespace,
+					},
+					JSON: `{"realm": "%CLIENT_SECRET%"}`,
+					Substitutions: []ssov1alpha1.SecretOptionVar{
+						{
+							Name: "CLIENT_SECRET",
+							Secret: &v1.SecretKeySelector{
+								LocalObjectReference: v1.LocalObjectReference{Name: realmSecret.Name},
+								Key:                  "secret",
+							},
+						},
+					},
+				},
+			}
+			Expect(k8sClient.Create(ctx, substituting)).To(Succeed())
+			defer DeleteIfExist(ctx, substituting)
+			referenced := &v1.Secret{ObjectMeta: metav1.ObjectMeta{
+				Name:      realmSecret.Name,
+				Namespace: substituting.Namespace,
+			}}
+			Expect(r.handleSecretChanged(ctx, referenced)).To(ContainElement(reconcile.Request{
+				NamespacedName: kclient.ObjectKeyFromObject(substituting),
+			}))
+
+			By("an owner-labeled secret maps to the import")
+			owned := &v1.Secret{ObjectMeta: metav1.ObjectMeta{
+				Name:      "whatever",
+				Namespace: keycloak.Namespace,
+				Labels:    map[string]string{constants.RHBKImportOwnerLabel: keycloakImport.Name},
+			}}
+			Expect(r.handleSecretChanged(ctx, owned)).To(ContainElement(wantRequest))
+
+			By("an unrelated secret maps to nothing")
+			unrelated := &v1.Secret{ObjectMeta: metav1.ObjectMeta{
+				Name:      "unrelated",
+				Namespace: keycloak.Namespace,
+			}}
+			Expect(r.handleSecretChanged(ctx, unrelated)).To(BeEmpty())
+
+			By("the target Keycloak maps to the import; another instance does not")
+			Expect(r.handleRHBKChanged(ctx, keycloak)).To(ContainElement(wantRequest))
+			other := &ssov1alpha1.Keycloak{ObjectMeta: metav1.ObjectMeta{
+				Name:      "other-instance",
+				Namespace: keycloak.Namespace,
+			}}
+			Expect(r.handleRHBKChanged(ctx, other)).To(BeEmpty())
+
+			By("an owner-labeled job maps to the import; an unlabeled one does not")
+			ownedJob := &v12.Job{ObjectMeta: metav1.ObjectMeta{
+				Name:      "import-job",
+				Namespace: keycloak.Namespace,
+				Labels:    resources.GetOwnerLabels(keycloakImport.Name, keycloakImport.Namespace),
+			}}
+			Expect(r.handleJobChanged(ctx, ownedJob)).To(ContainElement(wantRequest))
+			strayJob := &v12.Job{ObjectMeta: metav1.ObjectMeta{
+				Name:      "stray-job",
+				Namespace: keycloak.Namespace,
+			}}
+			Expect(r.handleJobChanged(ctx, strayJob)).To(BeEmpty())
+		})
+
 		It("should deny a cross-namespace import the target instance has not allowed", func() {
 			privateKeycloak := &ssov1alpha1.Keycloak{
 				ObjectMeta: metav1.ObjectMeta{
