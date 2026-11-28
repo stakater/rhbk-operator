@@ -29,7 +29,7 @@ func ExtractSpec(obj interface{}) (interface{}, bool) {
 	v := reflect.ValueOf(obj)
 
 	// Handle pointers by dereferencing them
-	if v.Kind() == reflect.Ptr {
+	if v.Kind() == reflect.Pointer {
 		v = v.Elem()
 	}
 

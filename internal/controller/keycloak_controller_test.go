@@ -31,7 +31,6 @@ import (
 
 	ssov1alpha1 "github.com/stakater/rhbk-operator/api/v1alpha1"
 	"github.com/stakater/rhbk-operator/internal/resources/rhbk"
-	"github.com/stakater/rhbk-operator/test/utils"
 )
 
 var _ = Describe("Keycloak Controller", func() {
@@ -69,7 +68,6 @@ var _ = Describe("Keycloak Controller", func() {
 			By("creating the custom resource for the Kind Keycloak")
 			err := k8sClient.Get(ctx, client.ObjectKeyFromObject(keycloak), keycloak)
 			if err != nil && errors.IsNotFound(err) {
-				utils.GetResourceFromFile("keycloak.yaml", keycloak)
 				Expect(k8sClient.Create(ctx, keycloak)).To(Succeed())
 			}
 		})

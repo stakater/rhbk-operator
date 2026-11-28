@@ -35,7 +35,6 @@ import (
 	"github.com/stakater/rhbk-operator/internal/resources"
 	"github.com/stakater/rhbk-operator/internal/resources/realm"
 	"github.com/stakater/rhbk-operator/internal/resources/rhbk"
-	"github.com/stakater/rhbk-operator/test/utils"
 )
 
 var _ = Describe("KeycloakImport Controller", func() {
@@ -67,7 +66,6 @@ var _ = Describe("KeycloakImport Controller", func() {
 			By("creating the custom resource for the Kind Keycloak")
 			err := k8sClient.Get(ctx, kclient.ObjectKeyFromObject(keycloak), keycloak)
 			if err != nil && errors.IsNotFound(err) {
-				utils.GetResourceFromFile("keycloak.yaml", keycloak)
 				Expect(k8sClient.Create(ctx, keycloak)).To(Succeed())
 			}
 
@@ -92,11 +90,9 @@ var _ = Describe("KeycloakImport Controller", func() {
 			}
 
 			By("creating the realm import secret")
-			utils.GetResourceFromFile("realm-secret.yaml", realmSecret)
 			Expect(k8sClient.Create(ctx, realmSecret)).To(Succeed())
 
 			By("creating the custom resource for the Kind KeycloakImport")
-			utils.GetResourceFromFile("keycloak-import.yaml", keycloakImport)
 			Expect(k8sClient.Create(ctx, keycloakImport)).To(Succeed())
 		})
 
