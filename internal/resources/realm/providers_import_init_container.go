@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/stakater/rhbk-operator/internal/constants"
+	"github.com/stakater/rhbk-operator/internal/resources"
 
 	"github.com/stakater/rhbk-operator/api/v1alpha1"
 	v1 "k8s.io/api/core/v1"
@@ -22,9 +23,10 @@ func GetInitContainer(cr *v1alpha1.Keycloak) []v1.Container {
 
 	runArg := fmt.Sprintf("mkdir -p %s; curl -LJ --show-error --cacert %s/ca-bundle.crt", ProvidersPATH, constants.TrustedCaVolumeMountPath)
 	downloadContainer := v1.Container{
-		Name:  "fetch",
-		Image: BusyboxImage,
-		Env:   []v1.EnvVar{},
+		Name:            "fetch",
+		Image:           BusyboxImage,
+		SecurityContext: resources.RestrictedContainerSecurityContext(),
+		Env:             []v1.EnvVar{},
 		Command: []string{
 			"/bin/bash",
 		},

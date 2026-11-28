@@ -194,12 +194,14 @@ func (ks *RHBKStatefulSet) Build() error {
 				Annotations: ks.Resource.Spec.Template.Annotations,
 			},
 			Spec: v12.PodSpec{
-				InitContainers: realm.GetInitContainer(ks.Keycloak),
+				SecurityContext: resources.RestrictedPodSecurityContext(),
+				InitContainers:  realm.GetInitContainer(ks.Keycloak),
 				Containers: []v12.Container{
 					{
 						Name:            constants.RHBKContainerName,
 						Image:           fmt.Sprintf("registry.redhat.io/rhbk/keycloak-rhel9:%s", ks.Keycloak.Spec.Version),
 						ImagePullPolicy: v12.PullAlways,
+						SecurityContext: resources.RestrictedContainerSecurityContext(),
 						Args: []string{
 							fmt.Sprintf("-Djgroups.dns.query=%s.%s", GetDiscoverySvcName(ks.Keycloak), ks.Keycloak.Namespace),
 							"--verbose",
