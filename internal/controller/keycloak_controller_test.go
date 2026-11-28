@@ -24,6 +24,7 @@ import (
 	route "github.com/openshift/api/route/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	v1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -112,6 +113,32 @@ var _ = Describe("Keycloak Controller", func() {
 				`curl -Lf --show-error --cacert conf/truststores/ca-bundle.crt -o "$PROVIDERS_DIR/keycloak-metrics-spi-6.0.0.jar" "${KEYCLOAK_METRICS_SPI_6_0_0_JAR}"`))
 			Expect(script).To(ContainSubstring(
 				providerSHA256 + `  $PROVIDERS_DIR/keycloak-metrics-spi-6.0.0.jar" | sha256sum -c -`))
+		})
+
+		It("should isolate the instance with a NetworkPolicy", func() {
+			key := client.ObjectKeyFromObject(keycloak)
+
+			By("Reconciling the keycloak resource")
+			ReconcileKeycloak(ctx, key)
+
+			By("Checking the NetworkPolicy has been created")
+			np := &networkingv1.NetworkPolicy{}
+			err := k8sClient.Get(ctx, client.ObjectKey{
+				Name:      rhbk.GetNetworkPolicyName(keycloak),
+				Namespace: keycloak.Namespace,
+			}, np)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(HasOwnerRef(keycloak, np)).To(BeTrue())
+
+			By("Checking the JGroups rule only admits same-namespace RHBK pods")
+			Expect(np.Spec.PolicyTypes).To(Equal([]networkingv1.PolicyType{networkingv1.PolicyTypeIngress}))
+			Expect(np.Spec.Ingress).To(HaveLen(3))
+			jgroups := np.Spec.Ingress[0]
+			Expect(jgroups.Ports[0].Port.IntValue()).To(Equal(rhbk.DiscoveryPort))
+			Expect(jgroups.From).To(HaveLen(1))
+			Expect(jgroups.From[0].PodSelector).NotTo(BeNil())
+			Expect(jgroups.From[0].NamespaceSelector).To(BeNil(),
+				"jgroups must not be reachable from other namespaces")
 		})
 
 		It("should reject a provider without sha256 at admission", func() {
