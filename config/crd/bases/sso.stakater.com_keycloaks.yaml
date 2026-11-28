@@ -74,6 +74,11 @@ spec:
                   required:
                   - name
                   type: object
+                  x-kubernetes-validations:
+                  - message: set value or secret, not both
+                    rule: '!(has(self.value) && has(self.secret))'
+                  - message: a substitution needs a value or a secret reference
+                    rule: has(self.value) || has(self.secret)
                 type: array
               admin:
                 description: Admin credentials
@@ -111,6 +116,8 @@ spec:
                     - message: credentials must be a secret reference (secret:), not
                         an inline value
                       rule: '!has(self.value)'
+                    - message: set value or secret, not both
+                      rule: '!(has(self.value) && has(self.secret))'
                   username:
                     properties:
                       secret:
@@ -140,6 +147,9 @@ spec:
                       value:
                         type: string
                     type: object
+                    x-kubernetes-validations:
+                    - message: set value or secret, not both
+                      rule: '!(has(self.value) && has(self.secret))'
                 type: object
               database:
                 description: PostgreSQL Database configurations
@@ -173,6 +183,11 @@ spec:
                       value:
                         type: string
                     type: object
+                    x-kubernetes-validations:
+                    - message: host needs a value or a secret reference
+                      rule: has(self.value) || has(self.secret)
+                    - message: set value or secret, not both
+                      rule: '!(has(self.value) && has(self.secret))'
                   password:
                     properties:
                       secret:
@@ -206,6 +221,10 @@ spec:
                     - message: credentials must be a secret reference (secret:), not
                         an inline value
                       rule: '!has(self.value)'
+                    - message: database password must reference a secret
+                      rule: has(self.secret)
+                    - message: set value or secret, not both
+                      rule: '!(has(self.value) && has(self.secret))'
                   port:
                     properties:
                       secret:
@@ -235,6 +254,11 @@ spec:
                       value:
                         type: string
                     type: object
+                    x-kubernetes-validations:
+                    - message: port needs a value or a secret reference
+                      rule: has(self.value) || has(self.secret)
+                    - message: set value or secret, not both
+                      rule: '!(has(self.value) && has(self.secret))'
                   user:
                     properties:
                       secret:
@@ -264,6 +288,11 @@ spec:
                       value:
                         type: string
                     type: object
+                    x-kubernetes-validations:
+                    - message: user needs a value or a secret reference
+                      rule: has(self.value) || has(self.secret)
+                    - message: set value or secret, not both
+                      rule: '!(has(self.value) && has(self.secret))'
                 required:
                 - host
                 - password
@@ -273,6 +302,7 @@ spec:
               instances:
                 description: Number of instances
                 format: int32
+                minimum: 1
                 type: integer
               networkOptions:
                 description: |-
@@ -330,6 +360,9 @@ spec:
                         value:
                           type: string
                       type: object
+                      x-kubernetes-validations:
+                      - message: set value or secret, not both
+                        rule: '!(has(self.value) && has(self.secret))'
                   required:
                   - name
                   - sha256
@@ -399,7 +432,10 @@ spec:
                 type: boolean
               version:
                 default: 26.0-6
-                description: Keycloak version to install; default is 26.0-6
+                description: |-
+                  Keycloak version to install; default is 26.0-6.
+                  Takes a tag (26.0-6), tag@sha256:<digest>, or bare sha256:<digest>.
+                pattern: ^(sha256:[a-fA-F0-9]{64}|[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}(@sha256:[a-fA-F0-9]{64})?)$
                 type: string
             required:
             - database

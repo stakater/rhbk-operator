@@ -144,6 +144,70 @@ var _ = Describe("Keycloak Controller", func() {
 				"jgroups must not be reachable from other namespaces")
 		})
 
+		It("should reject malformed specs at admission", func() {
+			secretRef := func(name, key string) ssov1alpha1.SecretOption {
+				return ssov1alpha1.SecretOption{Secret: &v1.SecretKeySelector{
+					LocalObjectReference: v1.LocalObjectReference{Name: name},
+					Key:                  key,
+				}}
+			}
+			validDB := func() *ssov1alpha1.PostgresDatabase {
+				return &ssov1alpha1.PostgresDatabase{
+					Host:     ssov1alpha1.SecretOption{Value: "db"},
+					Port:     ssov1alpha1.SecretOption{Value: "5432"},
+					User:     ssov1alpha1.SecretOption{Value: "rhbk"},
+					Password: secretRef("db", "password"),
+				}
+			}
+
+			cases := map[string]struct {
+				mutate func(*ssov1alpha1.KeycloakSpec)
+				valid  bool
+			}{
+				"version with shell metacharacters": {
+					mutate: func(s *ssov1alpha1.KeycloakSpec) { s.Version = "26.0-6; rm -rf /" },
+				},
+				"zero instances": {
+					mutate: func(s *ssov1alpha1.KeycloakSpec) { s.Instances = &[]int32{0}[0] },
+				},
+				"both value and secret on one option": {
+					mutate: func(s *ssov1alpha1.KeycloakSpec) {
+						s.Database.Host = ssov1alpha1.SecretOption{Value: "db"}
+						s.Database.Host.Secret = secretRef("db", "host").Secret
+					},
+				},
+				"empty database password object": {
+					mutate: func(s *ssov1alpha1.KeycloakSpec) { s.Database.Password = ssov1alpha1.SecretOption{} },
+				},
+				"digest-pinned version": {
+					mutate: func(s *ssov1alpha1.KeycloakSpec) {
+						s.Version = "26.0-6@sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+					},
+					valid: true,
+				},
+			}
+
+			for name, tc := range cases {
+				spec := ssov1alpha1.KeycloakSpec{
+					Instances: &[]int32{1}[0],
+					Database:  validDB(),
+				}
+				tc.mutate(&spec)
+				obj := &ssov1alpha1.Keycloak{
+					ObjectMeta: metav1.ObjectMeta{Name: "test-resource-validation", Namespace: resourceNs},
+					Spec:       spec,
+				}
+				err := k8sClient.Create(ctx, obj)
+				if tc.valid {
+					Expect(err).NotTo(HaveOccurred(), "%s must be accepted", name)
+					Expect(k8sClient.Delete(ctx, obj)).To(Succeed())
+				} else {
+					Expect(err).To(HaveOccurred(), "%s must be rejected", name)
+					Expect(errors.IsInvalid(err)).To(BeTrue(), "%s: expected schema rejection, got: %v", name, err)
+				}
+			}
+		})
+
 		It("should reject inline credential values at admission", func() {
 			for field, spec := range map[string]ssov1alpha1.KeycloakSpec{
 				"admin password": {

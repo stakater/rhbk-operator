@@ -55,6 +55,11 @@ var _ = Describe("KeycloakImport Controller", func() {
 					Database: &ssov1alpha1.PostgresDatabase{
 						Host: ssov1alpha1.SecretOption{Value: "rhbk-pguser-rhbk"},
 						Port: ssov1alpha1.SecretOption{Value: "5432"},
+						User: ssov1alpha1.SecretOption{Value: "rhbk"},
+						Password: ssov1alpha1.SecretOption{Secret: &v1.SecretKeySelector{
+							LocalObjectReference: v1.LocalObjectReference{Name: "rhbk-pguser-rhbk"},
+							Key:                  "password",
+						}},
 					},
 					// The import CR below lives in rhbk-import; the instance must opt in (SEC.1)
 					RealmImportPolicy: &ssov1alpha1.RealmImportPolicy{
@@ -116,6 +121,27 @@ var _ = Describe("KeycloakImport Controller", func() {
 			job := GetImportJob(ctx, keycloakImport)
 			if job != nil {
 				DeleteIfExist(ctx, job)
+			}
+		})
+
+		It("should reject malformed imports at admission", func() {
+			cases := map[string]ssov1alpha1.KeycloakImportSpec{
+				"substitution with neither value nor secret": {
+					KeycloakInstance: ssov1alpha1.KeycloakInstance{Name: "keycloak", Namespace: "rhbk-instance"},
+					Substitutions:    []ssov1alpha1.SecretOptionVar{{Name: "VAR"}},
+				},
+				"empty instance name": {
+					KeycloakInstance: ssov1alpha1.KeycloakInstance{Name: "", Namespace: "rhbk-instance"},
+				},
+			}
+			for name, spec := range cases {
+				obj := &ssov1alpha1.KeycloakImport{
+					ObjectMeta: metav1.ObjectMeta{Name: "import-validation", Namespace: "rhbk-import"},
+					Spec:       spec,
+				}
+				err := k8sClient.Create(ctx, obj)
+				Expect(err).To(HaveOccurred(), "%s must be rejected", name)
+				Expect(errors.IsInvalid(err)).To(BeTrue(), "%s: expected schema rejection, got: %v", name, err)
 			}
 		})
 
@@ -181,6 +207,11 @@ var _ = Describe("KeycloakImport Controller", func() {
 					Database: &ssov1alpha1.PostgresDatabase{
 						Host: ssov1alpha1.SecretOption{Value: "rhbk-pguser-rhbk"},
 						Port: ssov1alpha1.SecretOption{Value: "5432"},
+						User: ssov1alpha1.SecretOption{Value: "rhbk"},
+						Password: ssov1alpha1.SecretOption{Secret: &v1.SecretKeySelector{
+							LocalObjectReference: v1.LocalObjectReference{Name: "rhbk-pguser-rhbk"},
+							Key:                  "password",
+						}},
 					},
 					// No realmImportPolicy: same-namespace imports only
 				},
