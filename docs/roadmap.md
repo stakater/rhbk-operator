@@ -30,7 +30,7 @@ epic is what makes the TEN epic safe to offer.
 
 | Story | Status |
 |---|---|
-| **TEN.1** — As a platform engineer, I want each team to run its own `Keycloak` CR in its own namespace with an independently chosen `spec.version`, so that teams upgrade on their own schedule without coordinating. **Done:** tenancy model documented (namespace-per-team, DB-per-instance, resource expectations); two instances on different versions upgrade independently in e2e; cross-tenant isolation stories (SEC.1) referenced as prerequisites. | 📝 Draft |
+| **TEN.1** — As a platform engineer, I want each team to run its own `Keycloak` CR in its own namespace with an independently chosen `spec.version`, so that teams upgrade on their own schedule without coordinating. **Done:** tenancy model documented (namespace-per-team, DB-per-instance, resource expectations); two instances on different versions upgrade independently in e2e; cross-tenant isolation stories (SEC.1) referenced as prerequisites. [Plan](planning/ten-1-tenancy-model.md) · closes #14; live e2e clause pending #23/#24 | 🔨 In progress |
 
 ## Epic SEC — security hardening
 
