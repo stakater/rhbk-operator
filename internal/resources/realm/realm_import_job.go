@@ -37,7 +37,7 @@ type RealmImportJob struct {
 	StatefulSet    *v1.StatefulSet
 }
 
-func Build(cr *v1alpha1.KeycloakImport, sts *v1.StatefulSet, revision string) (*v12.Job, error) {
+func Build(cr *v1alpha1.KeycloakImport, sts *v1.StatefulSet, revision string, verbose bool) (*v12.Job, error) {
 	ownerLabels := resources.GetOwnerLabels(cr.Name, cr.Namespace)
 	ownerLabels[GetImportJobAnnotation(cr)] = revision
 	resources.DecorateDefaultLabels(ownerLabels)
@@ -96,11 +96,17 @@ func Build(cr *v1alpha1.KeycloakImport, sts *v1.StatefulSet, revision string) (*
 		"/bin/bash",
 	}
 
-	buildProviders := "/opt/keycloak/bin/kc.sh --verbose build && "
+	// --verbose follows the target instance's spec.verbose (SEC.9).
+	verboseFlag := ""
+	if verbose {
+		verboseFlag = " --verbose"
+	}
+	buildProviders := fmt.Sprintf("/opt/keycloak/bin/kc.sh%s build && ", verboseFlag)
 	args := []string{
 		"-c",
-		fmt.Sprintf(`%s/opt/keycloak/bin/kc.sh --verbose import --optimized --file='%s' --override=%t`,
+		fmt.Sprintf(`%s/opt/keycloak/bin/kc.sh%s import --optimized --file='%s' --override=%t`,
 			buildProviders,
+			verboseFlag,
 			GetRealmMountPath(cr),
 			cr.Spec.OverrideIfExists),
 	}

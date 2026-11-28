@@ -174,7 +174,7 @@ func (r *KeycloakImportReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 
 	// If no job found create job and wait for next reconcile when job is completed
 	if found == nil {
-		importJob, err := realm.Build(cr, statefulSet, importSecret.Resource.ResourceVersion)
+		importJob, err := realm.Build(cr, statefulSet, importSecret.Resource.ResourceVersion, keycloak.Spec.Verbose)
 		if err != nil {
 			return r.HandleError(ctx, cr, err, "Failed to build import job")
 		}
