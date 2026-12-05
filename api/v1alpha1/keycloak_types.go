@@ -65,6 +65,41 @@ type KeycloakSpec struct {
 	// KeycloakImport. Imports from the instance's own namespace are always
 	// allowed. When unset, only same-namespace imports are allowed.
 	RealmImportPolicy *RealmImportPolicy `json:"realmImportPolicy,omitempty"`
+
+	// +optional
+	// +listType=map
+	// +listMapKey=mountPath
+	// +kubebuilder:validation:MaxItems=16
+	// Secret keys mounted as read-only files in the Keycloak container (and
+	// the realm import Job), e.g. a Kerberos keytab. Any change here restarts
+	// the pods. A pod starts only when its Secrets and keys exist; a changed
+	// Secret reaches a pod only after a restart. After a wrong name or key is
+	// corrected, delete the stuck pod: the StatefulSet does not replace it.
+	SecretMounts []SecretMount `json:"secretMounts,omitempty"`
+}
+
+// SecretMount mounts one Secret key as a file at mountPath.
+type SecretMount struct {
+	// +kubebuilder:validation:MaxLength=256
+	// +kubebuilder:validation:Pattern=`^(/([^/.][^/]*|\.[^/.][^/]*|\.\.[^/]+))+$`
+	// +kubebuilder:validation:XValidation:rule="!['/mnt/certificates', '/opt/keycloak/providers', '/conf/truststores', '/mnt/realm-import', '/var/run/secrets/kubernetes.io/serviceaccount'].exists(p, self == p || self.startsWith(p + '/') || p.startsWith(self + '/'))",message="mountPath must not be at, under or above a reserved mount: /mnt/certificates, /opt/keycloak/providers, /conf/truststores, /mnt/realm-import, /var/run/secrets/kubernetes.io/serviceaccount"
+	// Absolute, normalized path, e.g. /etc/krb5.keytab. The reserved-mount
+	// rule guards against mistakes; it is not a security control.
+	MountPath string `json:"mountPath"`
+
+	Secret SecretKeyRef `json:"secret"`
+}
+
+// SecretKeyRef names a key of a Secret in the Keycloak CR's namespace. It has
+// no namespace and no optional flag on purpose.
+type SecretKeyRef struct {
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`
+	Name string `json:"name"`
+
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^\.?[-_a-zA-Z0-9][-._a-zA-Z0-9]*$`
+	Key string `json:"key"`
 }
 
 // RealmImportPolicy declares which source namespaces a Keycloak instance

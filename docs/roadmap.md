@@ -52,6 +52,12 @@ epic is what makes the TEN epic safe to offer.
 |---|---|
 | **FIX.1** — As an operator of the operator, I want `HasSecretReference` to tolerate substitutions without a Secret ref, so that one malformed `KeycloakImport` cannot panic the controller for the whole cluster. **Done:** nil-safe; regression test with value-only substitution; fuzz-ish table over substitution shapes. [Plan](planning/fix-1-substitution-nil-panic.md) · closes #11 | ✅ Done |
 
+## Epic FEAT — team-requested capabilities
+
+| Story | Status |
+|---|---|
+| **FEAT.1** — As a team admin, I want to mount keys of a Secret in my namespace as read-only files in the Keycloak container, so that features that read a file (e.g. a Kerberos keytab for SPNEGO) work without a custom image or a pod patch. **Done:** `spec.secretMounts` renders a read-only `subPath` mount; invalid paths and Secret references rejected at admission (envtest); OpenShift e2e proves Keycloak can read the file; README updated. [Plan](planning/feat-1-secret-mounts.md) | 🔨 In progress |
+
 ## Epic DX — developer experience
 
 | Story | Status |

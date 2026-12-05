@@ -27,6 +27,8 @@ var _ = Describe("RHBK", Ordered, func() {
 		"adminSecret":    "admin-secret",
 		"dbHost":         "e2e-rhbk",
 		"realmNamespace": realmNs,
+		"keytabSecret":   "rhbk-krb5-keytab",
+		"keytabContent":  "e2e-dummy-keytab",
 	}
 
 	realmVars := map[string]interface{}{
@@ -67,8 +69,20 @@ var _ = Describe("RHBK", Ordered, func() {
 			By("deploying admin secrets")
 			utils.ApplyFixtureTemplate("./test/e2e/fixtures/postgreSQL/admin-secret.yaml", rhbkNs, rhbkVars)
 
-			By("deploying rhbk instance")
+			By("deploying rhbk instance before its keytab secret exists")
+			_, err := utils.Run("oc", "delete", "secret", rhbkVars["keytabSecret"].(string), "-n", rhbkNs, "--ignore-not-found")
+			Expect(err).NotTo(HaveOccurred())
 			utils.ApplyFixtureTemplate("./test/e2e/fixtures/postgreSQL/rhbk.yaml", rhbkNs, rhbkVars)
+
+			By("waiting for the pod to report the missing keytab secret")
+			Eventually(func() (string, error) {
+				return utils.Run("oc", "get", "events", "-n", rhbkNs,
+					"--field-selector", "involvedObject.name=e2e-rhbk-0,reason=FailedMount",
+					"-o", "jsonpath={.items[*].message}")
+			}, "3m", "2s").Should(ContainSubstring(rhbkVars["keytabSecret"].(string)))
+
+			By("deploying the keytab secret")
+			utils.ApplyFixtureTemplate("./test/e2e/fixtures/postgreSQL/krb5-keytab-secret.yaml", rhbkNs, rhbkVars)
 			rhbk := &v1alpha1.Keycloak{
 				ObjectMeta: v1.ObjectMeta{
 					Name:      "e2e-rhbk",
@@ -115,6 +129,13 @@ var _ = Describe("RHBK", Ordered, func() {
 				return err
 			}, "1m", "1s").ShouldNot(HaveOccurred())
 			Expect(token).ToNot(BeNil())
+		})
+
+		It("should let Keycloak read the mounted keytab under restricted-v2", func() {
+			content, err := utils.Run("oc", "exec", "-n", rhbkNs, "e2e-rhbk-0", "-c", "rhbk",
+				"--", "cat", "/etc/krb5.keytab")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(content).To(Equal(rhbkVars["keytabContent"].(string)))
 		})
 
 		It("should deploy import realm", func() {
