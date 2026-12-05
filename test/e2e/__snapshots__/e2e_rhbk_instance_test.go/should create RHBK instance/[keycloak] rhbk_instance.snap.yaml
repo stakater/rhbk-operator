@@ -30,6 +30,14 @@ spec:
       secret:
         name: admin-secret
         key: password
+  realmImportPolicy:
+    allowedNamespaces:
+      - e2e-realm
+  secretMounts:
+    - mountPath: /etc/krb5.keytab
+      secret:
+        name: rhbk-krb5-keytab
+        key: krb5.keytab
 status:
   conditions:
     - type: ReconcileSuccess
