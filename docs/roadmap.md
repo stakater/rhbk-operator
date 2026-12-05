@@ -51,6 +51,7 @@ epic is what makes the TEN epic safe to offer.
 | Story | Status |
 |---|---|
 | **FIX.1** — As an operator of the operator, I want `HasSecretReference` to tolerate substitutions without a Secret ref, so that one malformed `KeycloakImport` cannot panic the controller for the whole cluster. **Done:** nil-safe; regression test with value-only substitution; fuzz-ish table over substitution shapes. [Plan](planning/fix-1-substitution-nil-panic.md) · closes #11 | ✅ Done |
+| **FIX.2** — As a team admin, I want the Keycloak and KeycloakImport status to say not-ready while a pod or an import Job waits (for example for a missing Secret), so that GitOps health checks and automation do not act on an instance that is down. **Done:** `IsStatefulSetReady` compares ready replicas with the desired replicas and the observed generation; the StatefulSet watch reacts to ready→not-ready; an active import Job is not reported as success, and the Job is rebuilt when the pod template changes; envtest covers a pod stuck in `ContainerCreating`; the FEAT.1 e2e `oc wait` workaround is removed. Found in FEAT.1. | 📝 Draft |
 
 ## Epic FEAT — team-requested capabilities
 

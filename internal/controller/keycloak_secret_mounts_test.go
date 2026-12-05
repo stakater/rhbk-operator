@@ -12,6 +12,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	ssov1alpha1 "github.com/stakater/rhbk-operator/api/v1alpha1"
+	"github.com/stakater/rhbk-operator/internal/resources/realm"
 )
 
 // mountedFile is the Secret key behind one file in the Keycloak container.
@@ -97,8 +98,12 @@ var _ = Describe("Keycloak secret mounts", func() {
 		func(name string, mounts []ssov1alpha1.SecretMount, want map[string]mountedFile) {
 			kc := newKeycloak(name, mounts...)
 			create(kc)
-
 			Expect(secretFiles(podOf(kc))).To(Equal(want))
+
+			// The realm import Job copies the pod template, so it gets the same files.
+			job, err := realm.Build(&ssov1alpha1.KeycloakImport{}, GetKeycloakStatefulSet(ctx, kc), "")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(secretFiles(job.Spec.Template.Spec)).To(Equal(want))
 		},
 		Entry("no entries", "sm-none", []ssov1alpha1.SecretMount(nil), map[string]mountedFile{}),
 		Entry("a keytab and a krb5.conf", "sm-two", []ssov1alpha1.SecretMount{keytab, krb5Conf}, map[string]mountedFile{
@@ -109,15 +114,19 @@ var _ = Describe("Keycloak secret mounts", func() {
 
 	// The API server accepts a duplicate mountPath in a StatefulSet template,
 	// so a collision with an operator mount must fail at admission. The test
-	// takes the paths from the builder, so a new operator mount cannot slip
-	// past the CEL rule.
+	// takes the paths from the realm import Job, which copies the StatefulSet
+	// template and adds its own mount, so a new unconditional operator mount
+	// cannot slip past the CEL rule.
 	It("rejects every path the operator mounts", func() {
 		kc := newKeycloak("sm-operator")
 		create(kc)
+		ReconcileKeycloak(ctx, client.ObjectKeyFromObject(kc))
+		job, err := realm.Build(&ssov1alpha1.KeycloakImport{}, GetKeycloakStatefulSet(ctx, kc), "")
+		Expect(err).NotTo(HaveOccurred())
 
-		for _, m := range podOf(kc).Containers[0].VolumeMounts {
+		for _, m := range job.Spec.Template.Spec.Containers[0].VolumeMounts {
 			// The kubelet makes a relative mountPath absolute from "/".
-			err := k8sClient.Create(ctx, newKeycloak("sm-operator-path", at(path.Join("/", m.MountPath))...))
+			err := k8sClient.Create(ctx, newKeycloak("sm-operator-path", at(path.Join("/", m.MountPath))...), client.DryRunAll)
 			Expect(err).To(MatchError(ContainSubstring("reserved mount")), m.MountPath)
 		}
 	})
@@ -133,8 +142,13 @@ var _ = Describe("Keycloak secret mounts", func() {
 		Entry("a '..' segment", "sm-dotdot", at("/etc/../mnt/certificates"), "spec.secretMounts[0].mountPath"),
 		Entry("a path under an operator mount", "sm-under", at("/opt/keycloak/providers/x.jar"), "reserved mount"),
 		Entry("a path above an operator mount", "sm-above", at("/opt/keycloak"), "reserved mount"),
-		Entry("the realm import Job's mount", "sm-import", at("/mnt/realm-import"), "reserved mount"),
 		Entry("the service account directory", "sm-sa", at("/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"), "reserved mount"),
+		// /var/run is a symlink to /run in the Keycloak image.
+		Entry("the service account directory through /run", "sm-sa-run", at("/run/secrets/kubernetes.io/serviceaccount/ca.crt"), "reserved mount"),
+		Entry("a path under another entry", "sm-nested", []ssov1alpha1.SecretMount{
+			{MountPath: "/etc/krb5", Secret: keytab.Secret},
+			{MountPath: "/etc/krb5/keytab", Secret: krb5Conf.Secret},
+		}, "a mountPath must not be under another mountPath"),
 		Entry("a duplicate mountPath", "sm-duplicate", []ssov1alpha1.SecretMount{keytab, {
 			MountPath: keytab.MountPath,
 			Secret:    krb5Conf.Secret,
@@ -149,7 +163,10 @@ var _ = Describe("Keycloak secret mounts", func() {
 		}}, "spec.secretMounts[0].secret.key"),
 	)
 
-	It("accepts a path that only shares a prefix with an operator mount", func() {
+	It("accepts paths that only share a prefix with an operator mount or another entry", func() {
 		create(newKeycloak("sm-prefix", at("/opt/keycloak/providers-conf/krb5.keytab")...))
+		create(newKeycloak("sm-sibling",
+			ssov1alpha1.SecretMount{MountPath: "/etc/krb5", Secret: keytab.Secret},
+			ssov1alpha1.SecretMount{MountPath: "/etc/krb5.keytab", Secret: krb5Conf.Secret}))
 	})
 })

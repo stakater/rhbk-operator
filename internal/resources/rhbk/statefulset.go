@@ -144,14 +144,16 @@ func (ks *RHBKStatefulSet) DecorateVolume(vl []v12.Volume) []v12.Volume {
 		})
 	}
 
-	// Group-read only: on OpenShift the restricted-v2 SCC sets an fsGroup,
-	// which owns the file and is a group of the Keycloak process.
+	// Group-read only: the Keycloak image runs with GID 0, and on OpenShift
+	// the restricted-v2 SCC also sets an fsGroup that owns the file.
 	for i, m := range ks.Keycloak.Spec.SecretMounts {
 		vl = append(vl, v12.Volume{
 			Name: secretMountVolumeName(i),
 			VolumeSource: v12.VolumeSource{
 				Secret: &v12.SecretVolumeSource{
-					SecretName:  m.Secret.Name,
+					SecretName: m.Secret.Name,
+					// One item, not the whole Secret: a missing key fails the
+					// mount, where subPath alone would mount an empty directory.
 					Items:       []v12.KeyToPath{{Key: m.Secret.Key, Path: m.Secret.Key}},
 					DefaultMode: &[]int32{0o440}[0],
 				},

@@ -70,11 +70,13 @@ type KeycloakSpec struct {
 	// +listType=map
 	// +listMapKey=mountPath
 	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:XValidation:rule="self.all(a, self.all(b, !b.mountPath.startsWith(a.mountPath + '/')))",message="a mountPath must not be under another mountPath: each entry is a file"
 	// Secret keys mounted as read-only files in the Keycloak container (and
-	// the realm import Job), e.g. a Kerberos keytab. Any change here restarts
-	// the pods. A pod starts only when its Secrets and keys exist; a changed
+	// the realm import Job), e.g. a Kerberos keytab. Any change here rolls the
+	// running pods. A pod starts only when its Secrets and keys exist; a changed
 	// Secret reaches a pod only after a restart. After a wrong name or key is
-	// corrected, delete the stuck pod: the StatefulSet does not replace it.
+	// corrected, delete any realm import Job created in the meantime, then the
+	// stuck pod: neither is replaced.
 	SecretMounts []SecretMount `json:"secretMounts,omitempty"`
 }
 
@@ -82,16 +84,20 @@ type KeycloakSpec struct {
 type SecretMount struct {
 	// +kubebuilder:validation:MaxLength=256
 	// +kubebuilder:validation:Pattern=`^(/([^/.][^/]*|\.[^/.][^/]*|\.\.[^/]+))+$`
-	// +kubebuilder:validation:XValidation:rule="!['/mnt/certificates', '/opt/keycloak/providers', '/conf/truststores', '/mnt/realm-import', '/var/run/secrets/kubernetes.io/serviceaccount'].exists(p, self == p || self.startsWith(p + '/') || p.startsWith(self + '/'))",message="mountPath must not be at, under or above a reserved mount: /mnt/certificates, /opt/keycloak/providers, /conf/truststores, /mnt/realm-import, /var/run/secrets/kubernetes.io/serviceaccount"
-	// Absolute, normalized path, e.g. /etc/krb5.keytab. The reserved-mount
-	// rule guards against mistakes; it is not a security control.
+	// +kubebuilder:validation:XValidation:rule="!['/mnt/certificates', '/opt/keycloak/providers', '/conf/truststores', '/mnt/realm-import', '/var/run/secrets/kubernetes.io/serviceaccount', '/run/secrets/kubernetes.io/serviceaccount'].exists(p, self == p || self.startsWith(p + '/') || p.startsWith(self + '/'))",message="mountPath must not be at, under or above a reserved mount: /mnt/certificates, /opt/keycloak/providers, /conf/truststores, /mnt/realm-import, /var/run/secrets/kubernetes.io/serviceaccount (also through /run)"
+	// Absolute, normalized path of the file, e.g. /etc/krb5.keytab. It must not
+	// be a directory in the image, such as /etc: the container would not start.
+	// The reserved-mount rule guards against mistakes; it is not a security
+	// control.
 	MountPath string `json:"mountPath"`
 
 	Secret SecretKeyRef `json:"secret"`
 }
 
-// SecretKeyRef names a key of a Secret in the Keycloak CR's namespace. It has
-// no namespace and no optional flag on purpose.
+// Not v1.SecretKeySelector: its optional flag breaks subPath mounts, and it
+// accepts an empty name or a "../" key that the Pod API rejects only later.
+
+// SecretKeyRef names a key of a Secret in the Keycloak CR's namespace.
 type SecretKeyRef struct {
 	// +kubebuilder:validation:MaxLength=253
 	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`
