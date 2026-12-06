@@ -2,7 +2,9 @@ package realm
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strconv"
 
 	"k8s.io/apimachinery/pkg/labels"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -37,7 +39,63 @@ type RealmImportJob struct {
 	StatefulSet    *v1.StatefulSet
 }
 
+// podTemplateHashAnnotation holds a hash of the StatefulSet pod spec that an
+// import Job copies.
+const podTemplateHashAnnotation = "realm.stakater.com/pod-template-hash"
+
+// podTemplateHash leaves out the template metadata: the post-import rollout
+// and `oc rollout restart` change only annotations there.
+func podTemplateHash(sts *v1.StatefulSet) (string, error) {
+	spec, err := json.Marshal(sts.Spec.Template.Spec)
+	if err != nil {
+		return "", err
+	}
+
+	hash, err := resources.GetHash(string(spec))
+	if err != nil {
+		return "", err
+	}
+
+	return strconv.FormatUint(uint64(hash), 10), nil
+}
+
+// NeedsRebuild reports whether an import Job waits on a pod spec that changed
+// after the Job was built, e.g. for a Secret that the team admin has since
+// corrected. A Job whose pod is ready or has ended has started: it is left to
+// finish, and only a person reruns a failed import. An ended pod is counted in
+// succeeded or failed, or first listed in uncountedTerminatedPods. Active also
+// counts a pod stuck in ContainerCreating, but the import container has no
+// probes, so a ready pod runs the import. Where the cluster does not report
+// the ready count, an active pod counts as started. A Job from an older
+// operator has no hash and is kept.
+func NeedsRebuild(job *v12.Job, sts *v1.StatefulSet) (bool, error) {
+	built, ok := job.Annotations[podTemplateHashAnnotation]
+	running := job.Status.Active > 0
+	if job.Status.Ready != nil {
+		running = *job.Status.Ready > 0
+	}
+	ended := job.Status.Succeeded > 0 || job.Status.Failed > 0
+	if uncounted := job.Status.UncountedTerminatedPods; uncounted != nil {
+		ended = ended || len(uncounted.Succeeded) > 0 || len(uncounted.Failed) > 0
+	}
+	if !ok || running || ended {
+		return false, nil
+	}
+
+	current, err := podTemplateHash(sts)
+	if err != nil {
+		return false, err
+	}
+
+	return built != current, nil
+}
+
 func Build(cr *v1alpha1.KeycloakImport, sts *v1.StatefulSet, revision string) (*v12.Job, error) {
+	hash, err := podTemplateHash(sts)
+	if err != nil {
+		return nil, err
+	}
+
 	ownerLabels := resources.GetOwnerLabels(cr.Name, cr.Namespace)
 	ownerLabels[GetImportJobAnnotation(cr)] = revision
 	resources.DecorateDefaultLabels(ownerLabels)
@@ -111,9 +169,10 @@ func Build(cr *v1alpha1.KeycloakImport, sts *v1.StatefulSet, revision string) (*
 	template.Spec.RestartPolicy = v14.RestartPolicyNever
 	job := &v12.Job{
 		ObjectMeta: v13.ObjectMeta{
-			Name:      GetImportJobName(cr),
-			Namespace: sts.Namespace,
-			Labels:    ownerLabels,
+			Name:        GetImportJobName(cr),
+			Namespace:   sts.Namespace,
+			Labels:      ownerLabels,
+			Annotations: map[string]string{podTemplateHashAnnotation: hash},
 		},
 		Spec: v12.JobSpec{
 			Template:     *template,

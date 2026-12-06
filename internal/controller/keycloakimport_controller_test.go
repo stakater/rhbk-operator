@@ -32,9 +32,7 @@ import (
 
 	ssov1alpha1 "github.com/stakater/rhbk-operator/api/v1alpha1"
 	"github.com/stakater/rhbk-operator/internal/constants"
-	"github.com/stakater/rhbk-operator/internal/resources"
 	"github.com/stakater/rhbk-operator/internal/resources/realm"
-	"github.com/stakater/rhbk-operator/internal/resources/rhbk"
 	"github.com/stakater/rhbk-operator/test/utils"
 )
 
@@ -138,10 +136,7 @@ var _ = Describe("KeycloakImport Controller", func() {
 		It("should create import secret", func() {
 			kcKey := kclient.ObjectKeyFromObject(keycloak)
 			ReconcileKeycloak(ctx, kcKey)
-			FakeStatefulSetReady(ctx, kclient.ObjectKey{
-				Name:      rhbk.GetStatefulSetName(keycloak),
-				Namespace: keycloak.Namespace,
-			})
+			FakeStatefulSetStatus(ctx, keycloak, true)
 			SetKeycloakReady(ctx, kclient.ObjectKeyFromObject(keycloak), metav1.ConditionTrue)
 			ReconcileKeycloakImport(ctx, keycloakImport)
 
@@ -153,10 +148,7 @@ var _ = Describe("KeycloakImport Controller", func() {
 		It("should sync import job", func() {
 			kcKey := kclient.ObjectKeyFromObject(keycloak)
 			ReconcileKeycloak(ctx, kcKey)
-			FakeStatefulSetReady(ctx, kclient.ObjectKey{
-				Name:      rhbk.GetStatefulSetName(keycloak),
-				Namespace: keycloak.Namespace,
-			})
+			FakeStatefulSetStatus(ctx, keycloak, true)
 			SetKeycloakReady(ctx, kclient.ObjectKeyFromObject(keycloak), metav1.ConditionTrue)
 			ReconcileKeycloakImport(ctx, keycloakImport)
 
@@ -164,12 +156,14 @@ var _ = Describe("KeycloakImport Controller", func() {
 			Expect(job.Labels).To(HaveKeyWithValue(constants.RHBKImportOwnerLabel, keycloakImport.Name))
 			Expect(job.Labels).To(HaveKeyWithValue(constants.RHBKImportNamespaceLabel, keycloakImport.Namespace))
 
-			Expect(keycloakImport.Status.ConditionMsg(apis.ReconcileSuccess)).To(Equal("Wait for new import job to be ready"))
+			Expect(keycloakImport.Status.ConditionMsg(apis.ReconcileSuccess)).To(Equal("Waiting for the import job to complete"))
 
-			SetJobCompleteStatus(ctx, keycloakImport, v1.ConditionTrue)
+			SetJobCondition(ctx, keycloakImport, v12.JobComplete)
 			ReconcileKeycloakImport(ctx, keycloakImport)
 			Expect(GetKeycloakStatefulSet(ctx, keycloak).Spec.Template.Annotations).To(HaveKeyWithValue(realm.GetImportJobAnnotation(keycloakImport), GetImportSecret(ctx, keycloakImport).ResourceVersion))
+			Expect(keycloakImport.Status.ConditionMsg(apis.ReconcileSuccess)).To(Equal("Waiting for the RHBK instance to restart after the import"))
 
+			FakeStatefulSetStatus(ctx, keycloak, true)
 			ReconcileKeycloakImport(ctx, keycloakImport)
 			Expect(keycloakImport.Status.IsReady()).To(BeTrue())
 		})
@@ -263,15 +257,20 @@ func SetKeycloakReady(ctx context.Context, key kclient.ObjectKey, status metav1.
 	Expect(err).NotTo(HaveOccurred())
 }
 
-func FakeStatefulSetReady(ctx context.Context, key kclient.ObjectKey) {
-	sts := &v13.StatefulSet{}
-	err := k8sClient.Get(ctx, key, sts)
-	Expect(err).NotTo(HaveOccurred())
-
-	sts.Status.Replicas = *sts.Spec.Replicas
-	sts.Status.ReadyReplicas = *sts.Spec.Replicas
-	err = k8sClient.Status().Update(ctx, sts)
-	Expect(err).NotTo(HaveOccurred())
+// FakeStatefulSetStatus sets the status the StatefulSet controller reports
+// after it rolled the current spec out to every desired pod. podsReady says
+// whether the kubelet reports those pods ready.
+func FakeStatefulSetStatus(ctx context.Context, kc *ssov1alpha1.Keycloak, podsReady bool) {
+	sts := GetKeycloakStatefulSet(ctx, kc)
+	sts.Status = v13.StatefulSetStatus{
+		ObservedGeneration: sts.Generation,
+		Replicas:           *sts.Spec.Replicas,
+		UpdatedReplicas:    *sts.Spec.Replicas,
+	}
+	if podsReady {
+		sts.Status.ReadyReplicas = *sts.Spec.Replicas
+	}
+	Expect(k8sClient.Status().Update(ctx, sts)).To(Succeed())
 }
 
 func FakeKeycloakReady(ctx context.Context, key kclient.ObjectKey) {
@@ -284,29 +283,22 @@ func FakeKeycloakReady(ctx context.Context, key kclient.ObjectKey) {
 	Expect(err).NotTo(HaveOccurred())
 }
 
-func SetJobCompleteStatus(ctx context.Context, kci *ssov1alpha1.KeycloakImport, status v1.ConditionStatus) {
+func SetJobCondition(ctx context.Context, kci *ssov1alpha1.KeycloakImport, conditionType v12.JobConditionType) {
 	job := GetImportJob(ctx, kci)
-	job.Status = v12.JobStatus{
-		Conditions: []v12.JobCondition{
-			{Type: v12.JobComplete, Status: status},
-		},
-	}
-
+	job.Status.Conditions = []v12.JobCondition{{Type: conditionType, Status: v1.ConditionTrue}}
 	Expect(k8sClient.Status().Update(ctx, job)).NotTo(HaveOccurred())
-	job.Labels[realm.GetImportJobAnnotation(kci)] = GetImportSecret(ctx, kci).ResourceVersion
-	Expect(k8sClient.Update(ctx, job)).NotTo(HaveOccurred())
-	Expect(resources.IsJobCompleted(job)).To(BeTrue())
 }
 
-func ReconcileKeycloakImport(ctx context.Context, kc *ssov1alpha1.KeycloakImport) {
+func ReconcileKeycloakImport(ctx context.Context, kc *ssov1alpha1.KeycloakImport) reconcile.Result {
 	controllerReconciler := &KeycloakImportReconciler{
 		Client: k8sClient,
 		Scheme: k8sClient.Scheme(),
 	}
 
-	_, err := controllerReconciler.Reconcile(ctx, reconcile.Request{
+	result, err := controllerReconciler.Reconcile(ctx, reconcile.Request{
 		NamespacedName: kclient.ObjectKeyFromObject(kc),
 	})
 	Expect(err).NotTo(HaveOccurred())
 	Expect(k8sClient.Get(ctx, kclient.ObjectKeyFromObject(kc), kc)).ToNot(HaveOccurred())
+	return result
 }

@@ -81,7 +81,7 @@ var _ = Describe("RHBK sizing", Ordered, func() {
 			}
 			utils.WaitForResource(rhbk, func() bool {
 				return rhbk.Status.IsReady()
-			}, "5m", "1s")
+			}, "10m", "1s")
 			utils.MatchYAMLResource(rhbk, "rhbk", "instance")
 
 			By("checking rhbk deployment sizing")
@@ -150,9 +150,10 @@ var _ = Describe("RHBK sizing", Ordered, func() {
 					Namespace: realmNs,
 				},
 			}
+			// Ready waits for the import Job and the restart after it.
 			utils.WaitForResource(realm, func() bool {
 				return realm.Status.IsReady()
-			}, "1m", "1s")
+			}, "10m", "1s")
 			utils.MatchYAMLResource(realm, "realm", "import")
 
 			By("checking realm template secret")
