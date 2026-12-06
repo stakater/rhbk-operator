@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
 
@@ -8,8 +9,11 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	v13 "github.com/openshift/api/route/v1"
+	"github.com/redhat-cop/operator-utils/pkg/util/apis"
 	v12 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/stakater/rhbk-operator/api/v1alpha1"
 	"github.com/stakater/rhbk-operator/test/utils"
@@ -89,23 +93,28 @@ var _ = Describe("RHBK", Ordered, func() {
 					"-o", "jsonpath={.items[*].message}")
 			}, "3m", "2s").Should(ContainSubstring(rhbkVars["keytabSecret"].(string)))
 
-			By("deploying the keytab secret")
-			utils.ApplyFixtureTemplate("./test/e2e/fixtures/postgreSQL/krb5-keytab-secret.yaml", rhbkNs, rhbkVars)
-
-			// The CR can report Ready while the pod waits for its Secret (FIX.2),
-			// so wait for the pod itself.
-			By("waiting for the pod to start with the keytab")
-			_, err = utils.Run("oc", "wait", "pod/e2e-rhbk-0", "-n", rhbkNs, "--for=condition=Ready", "--timeout=10m")
-			Expect(err).NotTo(HaveOccurred())
 			rhbk := &v1alpha1.Keycloak{
 				ObjectMeta: v1.ObjectMeta{
 					Name:      "e2e-rhbk",
 					Namespace: rhbkNs,
 				},
 			}
+			By("checking that the CR is not Ready while its pod waits")
+			Consistently(func() (v1.ConditionStatus, error) {
+				err := utils.TestEnvironment.K8sClient.Get(context.Background(), client.ObjectKeyFromObject(rhbk), rhbk)
+				if c := meta.FindStatusCondition(rhbk.Status.Conditions.Conditions, apis.ReconcileSuccess); c != nil {
+					return c.Status, err
+				}
+				return "missing", err
+			}, "20s", "2s").Should(Equal(v1.ConditionFalse))
+
+			By("deploying the keytab secret")
+			utils.ApplyFixtureTemplate("./test/e2e/fixtures/postgreSQL/krb5-keytab-secret.yaml", rhbkNs, rhbkVars)
+
+			By("waiting for the instance to start with the keytab")
 			utils.WaitForResource(rhbk, func() bool {
 				return rhbk.Status.IsReady()
-			}, "5m", "1s")
+			}, "10m", "1s")
 			utils.MatchYAMLResource(rhbk, "rhbk", "instance")
 
 			By("logging in to rhbk instance")
@@ -163,9 +172,10 @@ var _ = Describe("RHBK", Ordered, func() {
 					Namespace: realmNs,
 				},
 			}
+			// Ready waits for the import Job and the restart after it.
 			utils.WaitForResource(realm, func() bool {
 				return realm.Status.IsReady()
-			}, "1m", "1s")
+			}, "10m", "1s")
 
 			utils.MatchYAMLResource(realm, "realm", "import")
 

@@ -79,10 +79,9 @@ gets the same files.
 Missing Secret or key: default Kubernetes behavior, by decision (2026-12-05).
 The pod waits in `ContainerCreating` (`FailedMount`) and starts when the Secret
 appears. With `instances: 1` Keycloak is down until then. A corrected name or
-key replaces neither the stuck pod (`OrderedReady`) nor a realm import Job
-created in the meantime. Delete the Job first, then the pod: the import
-controller ignores Job deletes, and the pod turning Ready makes it create a
-new Job. Any change to `secretMounts` rolls the
+key does not replace the stuck pod (`OrderedReady`): delete it. FIX.2
+rebuilds a waiting realm import Job from the corrected pod template. Any
+change to `secretMounts` rolls the
 running pods; a changed Secret reaches a pod only after a restart.
 
 Not changing: RBAC, watches, securityContext, init container, reconciler flow.
@@ -127,8 +126,8 @@ under restricted-v2). The
 - Status during a failed mount: `IsStatefulSetReady` treats an empty status
   as ready and the StatefulSet watch ignores ready→not-ready, so the CR can say
   Ready while the pod waits for a Secret. A KeycloakImport also reports
-  success while its Job waits for a Secret. Both are pre-existing: FIX.2
-  (📝 Draft).
+  success while its Job waits for a Secret. Both are pre-existing: fixed in
+  FIX.2 (`fix-2-honest-readiness.md`).
 - Kerberos realm configuration; `rhbk-instance` chart pass-through; release.
 
 ## Done means

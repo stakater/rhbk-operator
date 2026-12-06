@@ -75,8 +75,9 @@ type KeycloakSpec struct {
 	// the realm import Job), e.g. a Kerberos keytab. Any change here rolls the
 	// running pods. A pod starts only when its Secrets and keys exist; a changed
 	// Secret reaches a pod only after a restart. After a wrong name or key is
-	// corrected, delete any realm import Job created in the meantime, then the
-	// stuck pod: neither is replaced.
+	// corrected, delete the stuck pod: it is not replaced. A realm import Job
+	// whose pod waits is rebuilt when the instance is ready again. One whose
+	// pod already ended (an evicted or deleted pod counts) is not: delete it.
 	SecretMounts []SecretMount `json:"secretMounts,omitempty"`
 }
 
