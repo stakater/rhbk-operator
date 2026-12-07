@@ -335,6 +335,66 @@ spec:
                       type: string
                     type: array
                 type: object
+              secretMounts:
+                description: |-
+                  Secret keys mounted as read-only files in the Keycloak container (and
+                  the realm import Job), e.g. a Kerberos keytab. Any change here rolls the
+                  running pods. A pod starts only when its Secrets and keys exist; a changed
+                  Secret reaches a pod only after a restart. After a wrong name or key is
+                  corrected, delete any realm import Job created in the meantime, then the
+                  stuck pod: neither is replaced.
+                items:
+                  description: SecretMount mounts one Secret key as a file at mountPath.
+                  properties:
+                    mountPath:
+                      description: |-
+                        Absolute, normalized path of the file, e.g. /etc/krb5.keytab. It must not
+                        be a directory in the image, such as /etc: the container would not start.
+                        The reserved-mount rule guards against mistakes; it is not a security
+                        control.
+                      maxLength: 256
+                      pattern: ^(/([^/.][^/]*|\.[^/.][^/]*|\.\.[^/]+))+$
+                      type: string
+                      x-kubernetes-validations:
+                      - message: 'mountPath must not be at, under or above a reserved
+                          mount: /mnt/certificates, /opt/keycloak/providers, /conf/truststores,
+                          /mnt/realm-import, /var/run/secrets/kubernetes.io/serviceaccount
+                          (also through /run)'
+                        rule: '![''/mnt/certificates'', ''/opt/keycloak/providers'',
+                          ''/conf/truststores'', ''/mnt/realm-import'', ''/var/run/secrets/kubernetes.io/serviceaccount'',
+                          ''/run/secrets/kubernetes.io/serviceaccount''].exists(p,
+                          self == p || self.startsWith(p + ''/'') || p.startsWith(self
+                          + ''/''))'
+                    secret:
+                      description: SecretKeyRef names a key of a Secret in the Keycloak
+                        CR's namespace.
+                      properties:
+                        key:
+                          maxLength: 253
+                          pattern: ^\.?[-_a-zA-Z0-9][-._a-zA-Z0-9]*$
+                          type: string
+                        name:
+                          maxLength: 253
+                          pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$
+                          type: string
+                      required:
+                      - key
+                      - name
+                      type: object
+                  required:
+                  - mountPath
+                  - secret
+                  type: object
+                maxItems: 16
+                type: array
+                x-kubernetes-list-map-keys:
+                - mountPath
+                x-kubernetes-list-type: map
+                x-kubernetes-validations:
+                - message: 'a mountPath must not be under another mountPath: each
+                    entry is a file'
+                  rule: self.all(a, self.all(b, !b.mountPath.startsWith(a.mountPath
+                    + '/')))
               sizing:
                 description: Realm sizing
                 properties:

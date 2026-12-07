@@ -27,6 +27,8 @@ var _ = Describe("RHBK", Ordered, func() {
 		"adminSecret":    "admin-secret",
 		"dbHost":         "e2e-rhbk",
 		"realmNamespace": realmNs,
+		"keytabSecret":   "rhbk-krb5-keytab",
+		"keytabContent":  "e2e-dummy-keytab",
 	}
 
 	realmVars := map[string]interface{}{
@@ -67,8 +69,34 @@ var _ = Describe("RHBK", Ordered, func() {
 			By("deploying admin secrets")
 			utils.ApplyFixtureTemplate("./test/e2e/fixtures/postgreSQL/admin-secret.yaml", rhbkNs, rhbkVars)
 
-			By("deploying rhbk instance")
+			By("deploying rhbk instance before its keytab secret exists")
+			_, err := utils.Run("oc", "delete", "secret", rhbkVars["keytabSecret"].(string), "-n", rhbkNs, "--ignore-not-found")
+			Expect(err).NotTo(HaveOccurred())
+			// A pod left by an aborted run has the file already; start a new one.
+			_, err = utils.Run("oc", "delete", "pod", "e2e-rhbk-0", "-n", rhbkNs, "--ignore-not-found")
+			Expect(err).NotTo(HaveOccurred())
 			utils.ApplyFixtureTemplate("./test/e2e/fixtures/postgreSQL/rhbk.yaml", rhbkNs, rhbkVars)
+
+			By("waiting for the pod to report the missing keytab secret")
+			Eventually(func() (string, error) {
+				// Events outlive a pod; only this pod's events count.
+				uid, err := utils.Run("oc", "get", "pod", "e2e-rhbk-0", "-n", rhbkNs, "-o", "jsonpath={.metadata.uid}")
+				if err != nil {
+					return "", err
+				}
+				return utils.Run("oc", "get", "events", "-n", rhbkNs,
+					"--field-selector", "involvedObject.uid="+uid+",reason=FailedMount",
+					"-o", "jsonpath={.items[*].message}")
+			}, "3m", "2s").Should(ContainSubstring(rhbkVars["keytabSecret"].(string)))
+
+			By("deploying the keytab secret")
+			utils.ApplyFixtureTemplate("./test/e2e/fixtures/postgreSQL/krb5-keytab-secret.yaml", rhbkNs, rhbkVars)
+
+			// The CR can report Ready while the pod waits for its Secret (FIX.2),
+			// so wait for the pod itself.
+			By("waiting for the pod to start with the keytab")
+			_, err = utils.Run("oc", "wait", "pod/e2e-rhbk-0", "-n", rhbkNs, "--for=condition=Ready", "--timeout=10m")
+			Expect(err).NotTo(HaveOccurred())
 			rhbk := &v1alpha1.Keycloak{
 				ObjectMeta: v1.ObjectMeta{
 					Name:      "e2e-rhbk",
@@ -115,6 +143,13 @@ var _ = Describe("RHBK", Ordered, func() {
 				return err
 			}, "1m", "1s").ShouldNot(HaveOccurred())
 			Expect(token).ToNot(BeNil())
+		})
+
+		It("should let Keycloak read the mounted keytab under restricted-v2", func() {
+			content, err := utils.Run("oc", "exec", "-n", rhbkNs, "e2e-rhbk-0", "-c", "rhbk",
+				"--", "cat", "/etc/krb5.keytab")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(content).To(Equal(rhbkVars["keytabContent"].(string)))
 		})
 
 		It("should deploy import realm", func() {
