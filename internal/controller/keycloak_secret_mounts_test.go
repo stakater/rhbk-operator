@@ -51,34 +51,36 @@ func secretFiles(pod v1.PodSpec) map[string]mountedFile {
 	return files
 }
 
-var _ = Describe("Keycloak secret mounts", func() {
-	const ns = "rhbk-instance"
-	ctx := context.Background()
-
-	keytab := ssov1alpha1.SecretMount{
+var (
+	keytab = ssov1alpha1.SecretMount{
 		MountPath: "/etc/krb5.keytab",
 		Secret:    ssov1alpha1.SecretKeyRef{Name: "rhbk-krb5-keytab", Key: "krb5.keytab"},
 	}
-	krb5Conf := ssov1alpha1.SecretMount{
+	krb5Conf = ssov1alpha1.SecretMount{
 		MountPath: "/etc/krb5.conf",
 		Secret:    ssov1alpha1.SecretKeyRef{Name: "rhbk-krb5-conf", Key: "krb5.conf"},
 	}
+)
 
-	newKeycloak := func(name string, mounts ...ssov1alpha1.SecretMount) *ssov1alpha1.Keycloak {
-		return &ssov1alpha1.Keycloak{
-			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
-			Spec: ssov1alpha1.KeycloakSpec{
-				Instances: &[]int32{1}[0],
-				Database: &ssov1alpha1.PostgresDatabase{
-					Host:     ssov1alpha1.SecretOption{Value: "db"},
-					Port:     ssov1alpha1.SecretOption{Value: "5432"},
-					User:     ssov1alpha1.SecretOption{Value: "rhbk"},
-					Password: ssov1alpha1.SecretOption{Value: "rhbk"},
-				},
-				SecretMounts: mounts,
+// newKeycloak is a minimal Keycloak CR in the rhbk-instance namespace.
+func newKeycloak(name string, mounts ...ssov1alpha1.SecretMount) *ssov1alpha1.Keycloak {
+	return &ssov1alpha1.Keycloak{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "rhbk-instance"},
+		Spec: ssov1alpha1.KeycloakSpec{
+			Instances: &[]int32{1}[0],
+			Database: &ssov1alpha1.PostgresDatabase{
+				Host:     ssov1alpha1.SecretOption{Value: "db"},
+				Port:     ssov1alpha1.SecretOption{Value: "5432"},
+				User:     ssov1alpha1.SecretOption{Value: "rhbk"},
+				Password: ssov1alpha1.SecretOption{Value: "rhbk"},
 			},
-		}
+			SecretMounts: mounts,
+		},
 	}
+}
+
+var _ = Describe("Keycloak secret mounts", func() {
+	ctx := context.Background()
 
 	create := func(kc *ssov1alpha1.Keycloak) {
 		Expect(k8sClient.Create(ctx, kc)).To(Succeed())
