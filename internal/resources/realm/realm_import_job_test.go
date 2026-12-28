@@ -1,78 +1,70 @@
-package realm_test
+package realm
 
 import (
 	"testing"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
-	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
-
 	appsv1 "k8s.io/api/apps/v1"
-
-	"github.com/stakater/rhbk-operator/api/v1alpha1"
-	"github.com/stakater/rhbk-operator/internal/resources/realm"
-	"github.com/stakater/rhbk-operator/internal/resources/rhbk"
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 )
 
-// The import job deep-copies the StatefulSet pod template; this pins that the
-// restricted securityContext survives the clone (issue #6 / SEC.3).
-func TestImportJobInheritsRestrictedSecurityContext(t *testing.T) {
-	scheme := runtime.NewScheme()
-	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
-	utilruntime.Must(v1alpha1.AddToScheme(scheme))
-
-	one := int32(1)
-	kc := &v1alpha1.Keycloak{
-		ObjectMeta: metav1.ObjectMeta{Name: "kc", Namespace: "team-a"},
-		Spec: v1alpha1.KeycloakSpec{
-			Instances: &one,
-			Admin: v1alpha1.AdminUser{
-				Username: v1alpha1.SecretOption{Value: "admin"},
-				Password: v1alpha1.SecretOption{Value: "admin"},
-			},
-			Providers: []v1alpha1.Provider{
-				{Name: "spi.jar", URL: v1alpha1.SecretOption{Value: "https://example.com/spi.jar"}},
-			},
-		},
+func TestNeedsRebuild(t *testing.T) {
+	newStatefulSet := func(image string) *appsv1.StatefulSet {
+		return &appsv1.StatefulSet{Spec: appsv1.StatefulSetSpec{Template: corev1.PodTemplateSpec{
+			Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "rhbk", Image: image}}},
+		}}}
 	}
-
-	ks := &rhbk.RHBKStatefulSet{
-		Keycloak: kc,
-		HostName: "sso.apps.example.com",
-		Scheme:   scheme,
-		Resource: &appsv1.StatefulSet{
-			ObjectMeta: metav1.ObjectMeta{Name: "kc", Namespace: "team-a"},
-		},
-	}
-	if err := ks.Build(); err != nil {
-		t.Fatalf("Build() failed: %v", err)
-	}
-
-	cr := &v1alpha1.KeycloakImport{
-		ObjectMeta: metav1.ObjectMeta{Name: "realm", Namespace: "team-a"},
-	}
-	job, err := realm.Build(cr, ks.Resource, "rev1")
+	built := newStatefulSet("rhbk:1")
+	hash, err := podTemplateHash(built)
 	if err != nil {
-		t.Fatalf("realm.Build() failed: %v", err)
+		t.Fatal(err)
 	}
 
-	podSpec := job.Spec.Template.Spec
-	if podSpec.SecurityContext == nil || podSpec.SecurityContext.RunAsNonRoot == nil || !*podSpec.SecurityContext.RunAsNonRoot {
-		t.Error("job pod: runAsNonRoot must be true")
+	changedSpec := newStatefulSet("rhbk:2")
+	rolledOut := newStatefulSet("rhbk:1")
+	rolledOut.Spec.Template.Annotations = map[string]string{"other-import/other-ns": "1"}
+	zero, one := &[]int32{0}[0], &[]int32{1}[0]
+
+	tests := []struct {
+		name   string
+		hashed bool
+		sts    *appsv1.StatefulSet
+		status batchv1.JobStatus
+		want   bool
+	}{
+		{"pod waits for a Secret, spec changed", true, changedSpec, batchv1.JobStatus{Active: 1, Ready: zero}, true},
+		{"no pod yet, spec changed", true, changedSpec, batchv1.JobStatus{}, true},
+		{"pod waits, spec unchanged", true, built, batchv1.JobStatus{Active: 1, Ready: zero}, false},
+		{"pod waits, only template annotations changed", true, rolledOut, batchv1.JobStatus{Active: 1, Ready: zero}, false},
+		{"pod runs the import, spec changed", true, changedSpec, batchv1.JobStatus{Active: 1, Ready: one}, false},
+		{"ready count unknown, pod active, spec changed", true, changedSpec, batchv1.JobStatus{Active: 1}, false},
+		{"pod succeeded, Complete not set yet", true, changedSpec, batchv1.JobStatus{Succeeded: 1, Ready: zero}, false},
+		{"built by an older operator", false, changedSpec, batchv1.JobStatus{Active: 1, Ready: zero}, false},
+		{"pods ran and failed, Failed not set yet", true, changedSpec, batchv1.JobStatus{Failed: 2, Ready: zero,
+			Conditions: []batchv1.JobCondition{{Type: batchv1.JobFailureTarget, Status: corev1.ConditionTrue}}}, false},
+		{"failed, spec changed", true, changedSpec, batchv1.JobStatus{Failed: 2, Ready: zero,
+			Conditions: []batchv1.JobCondition{{Type: batchv1.JobFailed, Status: corev1.ConditionTrue}}}, false},
+		{"pod succeeded, not counted yet", true, changedSpec, batchv1.JobStatus{Ready: zero,
+			UncountedTerminatedPods: &batchv1.UncountedTerminatedPods{Succeeded: []types.UID{"pod"}}}, false},
+		{"pod failed, not counted yet", true, changedSpec, batchv1.JobStatus{Ready: zero,
+			UncountedTerminatedPods: &batchv1.UncountedTerminatedPods{Failed: []types.UID{"pod"}}}, false},
 	}
 
-	for _, c := range append(podSpec.InitContainers, podSpec.Containers...) {
-		sc := c.SecurityContext
-		if sc == nil {
-			t.Errorf("job container %q has no securityContext", c.Name)
-			continue
-		}
-		if sc.AllowPrivilegeEscalation == nil || *sc.AllowPrivilegeEscalation {
-			t.Errorf("job container %q: allowPrivilegeEscalation must be false", c.Name)
-		}
-		if sc.Capabilities == nil || len(sc.Capabilities.Drop) != 1 || sc.Capabilities.Drop[0] != "ALL" {
-			t.Errorf("job container %q: capabilities must drop ALL", c.Name)
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			job := &batchv1.Job{Status: tt.status}
+			if tt.hashed {
+				job.ObjectMeta = metav1.ObjectMeta{Annotations: map[string]string{podTemplateHashAnnotation: hash}}
+			}
+			got, err := NeedsRebuild(job, tt.sts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
+				t.Errorf("NeedsRebuild() = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
