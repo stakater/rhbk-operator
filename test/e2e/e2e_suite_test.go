@@ -70,8 +70,7 @@ func teardown(m *testing.M) {
 	snaps.Clean(m)
 	err := utils.TestEnvironment.Teardown()
 	if err != nil {
-		// Log the error
-		GinkgoWriter.Println(fmt.Sprintf("Test teardown failed: %v", err.Error()))
+		fmt.Printf("Test teardown failed: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -79,6 +78,6 @@ func teardown(m *testing.M) {
 // Run e2e tests using the Ginkgo runner.
 func TestE2E(t *testing.T) {
 	RegisterFailHandler(Fail)
-	GinkgoWriter.Println("Starting hestia-operator suite")
+	GinkgoWriter.Println("Starting rhbk-operator suite")
 	RunSpecs(t, "e2e suite")
 }

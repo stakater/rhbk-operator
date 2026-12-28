@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/Nerzal/gocloak/v12 v12.0.0
+	github.com/blang/semver/v4 v4.0.0
 	github.com/gkampitakis/go-snaps v0.5.11
 	github.com/go-logr/logr v1.4.2
 	github.com/onsi/ginkgo/v2 v2.21.0

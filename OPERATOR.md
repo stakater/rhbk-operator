@@ -11,13 +11,15 @@ and `internal/controller/rbac_policy_test.go` pins the generated
 **The sharp edge is Secrets.** The operator can `get/list/watch/create/update/delete`
 Secrets in **every namespace**. This is by design, not an accident:
 
-- `KeycloakImport` substitutions and realm sources reference Secrets in the
+- `KeycloakImport` substitutions reference Secrets in the
   team's own namespace; the operator reads them and materializes the import
   secret next to the target instance.
 - The manager's cache only *watches* Secrets labeled
   `rhbk.stakater.com/watched=true` (`cmd/main.go`), which bounds what the
   operator reacts to — but it does not bound what the service account *may*
-  read.
+  read. The operator also reads through this cache, so a substitution Secret
+  **must** have this label. Without it, the import stays at "Realm secret not
+  ready".
 
 Consequences for cluster admins:
 
@@ -35,7 +37,7 @@ Consequences for cluster admins:
 - RHBK pods and import jobs run with a restricted securityContext
   (runAsNonRoot, seccomp RuntimeDefault, all capabilities dropped, no
   privilege escalation); UIDs come from the namespace range (OpenShift).
-- Each instance is isolated by a NetworkPolicy: JGroups (7800) only from the
+- Each instance is isolated by a NetworkPolicy: JGroups (7800, 57800) only from the
   instance's own namespace pods, HTTPS (8443) only from the router,
   management (9000) only from monitoring (see ADR 0001 for the cache-mTLS
   decision).

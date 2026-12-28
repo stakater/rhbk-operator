@@ -18,6 +18,7 @@ import (
 // Standard OpenShift namespace policy-group labels.
 const (
 	routerNamespaceLabel        = "policy-group.network.openshift.io/ingress"
+	hostNetworkNamespaceLabel   = "policy-group.network.openshift.io/host-network"
 	monitoringNamespaceLabel    = "network.openshift.io/policy-group"
 	monitoringNamespaceLabelVal = "monitoring"
 )
@@ -41,13 +42,15 @@ func (np *RHBKNetworkPolicy) Build() error {
 	resources.DecorateDefaultLabels(defaultLabels)
 
 	tcp := corev1.ProtocolTCP
-	port := func(p int32) []networkingv1.NetworkPolicyPort {
-		return []networkingv1.NetworkPolicyPort{
-			{
+	ports := func(numbers ...int32) []networkingv1.NetworkPolicyPort {
+		var list []networkingv1.NetworkPolicyPort
+		for _, p := range numbers {
+			list = append(list, networkingv1.NetworkPolicyPort{
 				Protocol: &tcp,
 				Port:     &intstr.IntOrString{IntVal: p},
-			},
+			})
 		}
+		return list
 	}
 
 	np.Resource.Labels = defaultLabels
@@ -59,7 +62,7 @@ func (np *RHBKNetworkPolicy) Build() error {
 		Ingress: []networkingv1.NetworkPolicyIngressRule{
 			{
 				// JGroups/Infinispan: same-namespace RHBK pods only.
-				Ports: port(DiscoveryPort),
+				Ports: ports(DiscoveryPort, FailureDetectionPort),
 				From: []networkingv1.NetworkPolicyPeer{
 					{
 						PodSelector: &metav1.LabelSelector{
@@ -69,12 +72,19 @@ func (np *RHBKNetworkPolicy) Build() error {
 				},
 			},
 			{
-				// HTTPS: only via the OpenShift router.
-				Ports: port(HttpsPort),
+				// HTTPS: only via the OpenShift router. With the HostNetwork
+				// strategy (the on-premise default) the router's traffic comes
+				// from a node, which only the host-network label matches.
+				Ports: ports(HttpsPort),
 				From: []networkingv1.NetworkPolicyPeer{
 					{
 						NamespaceSelector: &metav1.LabelSelector{
 							MatchLabels: map[string]string{routerNamespaceLabel: ""},
+						},
+					},
+					{
+						NamespaceSelector: &metav1.LabelSelector{
+							MatchLabels: map[string]string{hostNetworkNamespaceLabel: ""},
 						},
 					},
 				},
@@ -82,7 +92,7 @@ func (np *RHBKNetworkPolicy) Build() error {
 			{
 				// Management (health/metrics): only from monitoring.
 				// Kubelet probes are admitted by OVN-K regardless.
-				Ports: port(ManagementPort),
+				Ports: ports(ManagementPort),
 				From: []networkingv1.NetworkPolicyPeer{
 					{
 						NamespaceSelector: &metav1.LabelSelector{

@@ -14,6 +14,10 @@ binds plaintext `:8080` on all interfaces — the shipped kustomize overlay
 fronts it with kube-rbac-proxy on 8443, but anyone running the binary with
 defaults gets an open endpoint.
 
+**Corrected in review:** `--verbose` is not debug logging. Keycloak prints full
+error details (stack traces) when a `kc.sh` command fails; the log level stays
+the same (`KC_LOG_LEVEL`). The change is still right: stack traces are opt-in.
+
 ## Governing constraints
 
 - Invariant 1 (secrets by reference) — quieter logs reduce the chance a
@@ -25,7 +29,7 @@ defaults gets an open endpoint.
 ## Design
 
 - `api/v1alpha1/keycloak_types.go`: `Verbose bool` (`+optional`) on
-  `KeycloakSpec` — opt-in debug logging for the instance.
+  `KeycloakSpec` — opt-in `--verbose` for the instance.
 - `internal/resources/rhbk/statefulset.go`: `--verbose` only when
   `spec.verbose`.
 - `internal/resources/realm/realm_import_job.go`: `Build` gains a `verbose

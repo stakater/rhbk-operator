@@ -14,7 +14,7 @@ schedule.
 
 | You declare | The operator handles |
 |---|---|
-| `instances`, `version` | StatefulSet, Infinispan clustering (JGroups DNS ping), probes, rolling updates. `version` takes a tag (`26.0-6`) or — recommended in production — a digest (`26.0-6@sha256:…`), which pins the exact bytes and switches the pull policy to `IfNotPresent` |
+| `instances`, `version` | StatefulSet, Infinispan clustering (JGroups DNS ping), probes, rolling updates. `version` takes a tag (`26.0-6`) or — recommended in production — a digest (`26.0-6@sha256:…`), which pins the exact bytes and switches the pull policy to `IfNotPresent`. To upgrade, change the digest: the runtime ignores the tag when a digest is set |
 | nothing | **TLS** via OpenShift service-CA, reencrypt **Route**, **ServiceMonitor** |
 | `database` (secret refs) | PostgreSQL wiring, connection pool |
 | `KeycloakImport` CR | Realm import job with **secret substitution** into the realm JSON |
@@ -79,7 +79,7 @@ JSON stays safe to commit to Git.
 
 | CRD | Purpose | Key fields |
 |---|---|---|
-| `Keycloak` | One RHBK deployment | `version`, `instances`, `database`, `admin`, `providers`, `networkOptions`, `sizing`, `trustedCABundles`, `additionalOptions` (escape hatch: any `KC_*` env) |
+| `Keycloak` | One RHBK deployment | `version`, `instances`, `database`, `admin`, `providers`, `networkOptions`, `sizing`, `trustedCABundles`, `secretMounts` (Secret keys as read-only files, e.g. a Kerberos keytab), `additionalOptions` (escape hatch: any `KC_*` env) |
 | `KeycloakImport` | Declarative realm import | `keycloakInstance`, `json`, `substitutions`, `overrideIfExists` |
 
 Full samples in [config/samples/](config/samples/).
@@ -105,6 +105,7 @@ loads providers without a custom image build. Full comparison:
 ```sh
 make test     # manifests, generate, fmt, vet, envtest suite
 make lint     # golangci-lint
+make test-e2e # e2e suite on an OpenShift cluster, see docs/e2e.md
 make install run  # CRDs + run the manager locally
 ```
 
