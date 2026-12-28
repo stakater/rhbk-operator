@@ -25,6 +25,7 @@ import (
 	"github.com/redhat-cop/operator-utils/pkg/util/apis"
 	appsv1 "k8s.io/api/apps/v1"
 	v1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -157,6 +158,32 @@ var _ = Describe("Keycloak Controller", func() {
 				Expect(errors.IsInvalid(err)).To(BeTrue(), "%s: expected schema rejection, got: %v", name, err)
 				Expect(err.Error()).To(ContainSubstring("spec.providers[0].name"))
 			}
+		})
+
+		It("should isolate the instance with a NetworkPolicy", func() {
+			key := client.ObjectKeyFromObject(keycloak)
+
+			By("Reconciling the keycloak resource")
+			ReconcileKeycloak(ctx, key)
+
+			By("Checking the NetworkPolicy has been created")
+			np := &networkingv1.NetworkPolicy{}
+			err := k8sClient.Get(ctx, client.ObjectKey{
+				Name:      rhbk.GetNetworkPolicyName(keycloak),
+				Namespace: keycloak.Namespace,
+			}, np)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(HasOwnerRef(keycloak, np)).To(BeTrue())
+
+			By("Checking the JGroups rule only admits same-namespace RHBK pods")
+			Expect(np.Spec.PolicyTypes).To(Equal([]networkingv1.PolicyType{networkingv1.PolicyTypeIngress}))
+			Expect(np.Spec.Ingress).To(HaveLen(3))
+			jgroups := np.Spec.Ingress[0]
+			Expect(jgroups.Ports).To(HaveLen(2))
+			Expect(jgroups.From).To(HaveLen(1))
+			Expect(jgroups.From[0].PodSelector).NotTo(BeNil())
+			Expect(jgroups.From[0].NamespaceSelector).To(BeNil(),
+				"jgroups must not be reachable from other namespaces")
 		})
 
 		It("should successfully reconcile resources", func() {

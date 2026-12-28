@@ -12,3 +12,7 @@ Steps that a team must do because of a change in the operator or its CRDs.
   makes the field required in the CRD.
 - **`spec.providers[].name` (SEC.2).** The name must be a plain file name
   (letters, digits, `.`, `_`, `+`, `-`). Rename other names before the upgrade.
+- **NetworkPolicy (SEC.4).** Each instance gets a NetworkPolicy. HTTPS (8443)
+  is open only for the OpenShift router, so an application in the cluster must
+  use the Route host, not the Service. A team that needs the Service adds its
+  own NetworkPolicy: policies add up.
