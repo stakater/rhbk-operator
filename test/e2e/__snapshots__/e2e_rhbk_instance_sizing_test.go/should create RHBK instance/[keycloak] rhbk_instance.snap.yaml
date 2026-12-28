@@ -37,6 +37,9 @@ spec:
     clientCredentialsGrantsPerSecond: 15
     refreshTokenGrantsPerSecond: 15
     cachedSessions: 10000
+  realmImportPolicy:
+    allowedNamespaces:
+      - e2e-realm-special-chars
 status:
   conditions:
     - type: ReconcileSuccess

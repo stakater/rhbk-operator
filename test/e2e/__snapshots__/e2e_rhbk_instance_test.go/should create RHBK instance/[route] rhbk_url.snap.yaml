@@ -5,6 +5,7 @@ metadata:
   namespace: rhbk-instance
   uid: <Any value>
   resourceVersion: <Any value>
+  generation: <Any value>
   creationTimestamp: <Any value>
   labels:
     app: rhbk
@@ -12,7 +13,7 @@ metadata:
   ownerReferences: <Any value>
   managedFields: <Any value>
 spec:
-  host: e2e-rhbk-rhbk-instance.apps.r5ftk5n2q.stakater.cloud
+  host: <Any value>
   to:
     kind: Service
     name: e2e-rhbk-svc
