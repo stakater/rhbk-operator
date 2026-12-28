@@ -1,0 +1,128 @@
+go test ./test/e2e/ -count=1 -timeout 90m -v -ginkgo.v -ginkgo.timeout 90m
+  2026-12-28T12:36:52+01:00	DEBUG	controller-runtime.test-env	using existing cluster
+  2026-12-28T12:36:52+01:00	DEBUG	controller-runtime.test-env	automatically acquiring client configuration
+  2026-12-28T12:36:52+01:00	DEBUG	controller-runtime.test-env	installing CRDs
+  2026-12-28T12:36:52+01:00	DEBUG	controller-runtime.test-env	installing webhooks
+  running: oc get crd keycloaks.sso.stakater.com --ignore-not-found -o name
+  running: oc get keycloaks.sso.stakater.com -A -o jsonpath={range .items[*]}{.metadata.namespace}/{.metadata.name} {end}
+  creating operator namespace
+  running: sh -c oc new-project rhbk-operator-system || oc project rhbk-operator-system
+  installing CRDs
+  running: make install
+  deploying the operator
+  running: make deploy IMG=ghcr.io/stakater/rhbk-operator@sha256:a96a3ed392d69982c98a471abe19efb1b420d68fd1338e107dc946e64d36b38c
+  waiting for the controller-manager rollout
+  running: oc rollout status deployment/rhbk-operator-controller-manager -n rhbk-operator-system --timeout=3m
+=== RUN   TestE2E
+  Starting rhbk-operator suite
+Running Suite: e2e suite - .
+=============================================================================================================================
+Random Seed: 1798457812
+
+Will run 10 of 10 specs
+------------------------------
+RHBK operator should create RHBK instance
+./test/e2e/e2e_rhbk_instance_test.go:64
+  STEP: creating namespaces @ 12/28/26 12:37:13.649
+  running: sh -c oc new-project rhbk-instance || oc project rhbk-instance
+  running: sh -c oc new-project e2e-realm || oc project e2e-realm
+  STEP: create postgres database @ 12/28/26 12:37:15.227
+  STEP: deploying admin secrets @ 12/28/26 12:37:26.548
+  STEP: deploying rhbk instance before its keytab secret exists @ 12/28/26 12:37:27.067
+  running: oc delete secret rhbk-krb5-keytab -n rhbk-instance --ignore-not-found
+  running: oc delete pod e2e-rhbk-0 -n rhbk-instance --ignore-not-found
+  STEP: waiting for the pod to report the missing keytab secret @ 12/28/26 12:37:28.031
+  running: oc get pod e2e-rhbk-0 -n rhbk-instance -o jsonpath={.metadata.uid}
+  running: oc get pod e2e-rhbk-0 -n rhbk-instance -o jsonpath={.metadata.uid}
+  running: oc get events -n rhbk-instance --field-selector involvedObject.uid=068e1cf1-7fa3-4700-8bbc-44213ed9b285,reason=FailedMount -o jsonpath={.items[*].message}
+  STEP: checking that the CR is not Ready while its pod waits @ 12/28/26 12:37:30.72
+  STEP: deploying the keytab secret @ 12/28/26 12:37:50.72
+  STEP: waiting for the instance to start with the keytab @ 12/28/26 12:37:51.284
+  STEP: logging in to rhbk instance @ 12/28/26 12:38:59.487
+• [108.426 seconds]
+------------------------------
+RHBK operator should let Keycloak read the mounted keytab under restricted-v2
+./test/e2e/e2e_rhbk_instance_test.go:157
+  running: oc exec -n rhbk-instance e2e-rhbk-0 -c rhbk -- cat /etc/krb5.keytab
+• [0.486 seconds]
+------------------------------
+RHBK operator should deploy import realm
+./test/e2e/e2e_rhbk_instance_test.go:164
+  STEP: creating realm @ 12/28/26 12:39:02.563
+  STEP: checking realm @ 12/28/26 12:40:06.708
+• [66.906 seconds]
+------------------------------
+RHBK operator should update realm when secret is updated
+./test/e2e/e2e_rhbk_instance_test.go:195
+  STEP: updating secrets @ 12/28/26 12:40:09.469
+  STEP: checking updated realm @ 12/28/26 12:40:10.052
+• [62.756 seconds]
+------------------------------
+RHBK operator should update realm when spec is updated
+./test/e2e/e2e_rhbk_instance_test.go:211
+  STEP: updating realm enabled status @ 12/28/26 12:41:12.225
+  STEP: checking updated realm enabled status @ 12/28/26 12:41:12.74
+  STEP: removing namespaces @ 12/28/26 12:41:12.904
+  running: oc delete project rhbk-instance
+  running: oc delete project e2e-realm
+• [59.083 seconds]
+------------------------------
+RHBK sizing operator should create RHBK instance
+./test/e2e/e2e_rhbk_instance_sizing_test.go:62
+  STEP: creating namespaces @ 12/28/26 12:42:11.31
+  running: sh -c oc new-project rhbk-instance-sizing || oc project rhbk-instance-sizing
+  running: sh -c oc new-project e2e-realm-special-chars || oc project e2e-realm-special-chars
+  STEP: create postgres database @ 12/28/26 12:42:12.403
+  STEP: deploying admin secrets @ 12/28/26 12:42:24.401
+  STEP: deploying rhbk instance @ 12/28/26 12:42:24.959
+  STEP: checking rhbk deployment sizing @ 12/28/26 12:43:49.145
+  STEP: logging in to rhbk instance @ 12/28/26 12:43:49.181
+• [100.461 seconds]
+------------------------------
+RHBK sizing operator should deploy import realm
+./test/e2e/e2e_rhbk_instance_sizing_test.go:142
+  STEP: creating realm @ 12/28/26 12:43:51.77
+  STEP: checking realm template secret @ 12/28/26 12:45:26.849
+  STEP: checking realm @ 12/28/26 12:45:26.885
+  STEP: removing namespaces @ 12/28/26 12:45:30.809
+  running: oc delete project rhbk-instance-sizing
+  running: oc delete project e2e-realm-special-chars
+• [145.257 seconds]
+------------------------------
+Per-team upgrade should run two teams on different versions
+./test/e2e/e2e_team_upgrade_test.go:183
+  STEP: creating namespaces @ 12/28/26 12:46:17.027
+  running: sh -c oc new-project e2e-team-a || oc project e2e-team-a
+  running: sh -c oc new-project e2e-team-b || oc project e2e-team-b
+• [219.266 seconds]
+------------------------------
+Per-team upgrade should deny an import into the other team's instance
+./test/e2e/e2e_team_upgrade_test.go:201
+• [1.524 seconds]
+------------------------------
+Per-team upgrade should upgrade team A without a restart of team B
+./test/e2e/e2e_team_upgrade_test.go:215
+  STEP: bumping spec.version of team A @ 12/28/26 12:49:58.267
+  STEP: waiting for the rollout of team A @ 12/28/26 12:49:59.327
+  rollout - ./test/e2e/e2e_team_upgrade_test.go:270 @ 12/28/26 12:51:12.669
+    26.0-6 to 26.2-21, 2 replicas: 1m14s in total, both versions ran together for 26s
+  STEP: checking that team A kept its data @ 12/28/26 12:51:12.669
+  STEP: checking that team B is untouched @ 12/28/26 12:51:15.749
+  STEP: removing namespaces @ 12/28/26 12:51:16.501
+  running: oc delete project e2e-team-a
+  running: oc delete project e2e-team-b
+• [153.590 seconds]
+------------------------------
+
+Ran 10 of 10 Specs in 917.758 seconds
+SUCCESS! -- 10 Passed | 0 Failed | 0 Pending | 0 Skipped
+--- PASS: TestE2E (917.76s)
+PASS
+
+Snapshot Summary
+
+✓ 8 snapshots passed
+
+  deleting operator namespace
+  running: oc delete project rhbk-operator-system
+ok  	github.com/stakater/rhbk-operator/test/e2e	960.008s
