@@ -63,7 +63,6 @@ type KeycloakImportReconciler struct {
 // The cluster-wide secrets grant is the documented trust boundary (OPERATOR.md).
 //+kubebuilder:rbac:groups=sso.stakater.com,resources=keycloakimports,verbs=get;list;watch;update
 //+kubebuilder:rbac:groups=sso.stakater.com,resources=keycloakimports/status,verbs=get;update
-//+kubebuilder:rbac:groups=sso.stakater.com,resources=keycloakimports/finalizers,verbs=update
 //+kubebuilder:rbac:groups=sso.stakater.com,resources=keycloaks,verbs=get;list;watch
 //+kubebuilder:rbac:groups=sso.stakater.com,resources=keycloaks/status,verbs=get
 //+kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;delete
