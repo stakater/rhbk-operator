@@ -77,6 +77,55 @@ func baseKeycloak(providers []v1alpha1.Provider) *v1alpha1.Keycloak {
 	}
 }
 
+func TestImageReference(t *testing.T) {
+	const digest = "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+	tests := []struct {
+		name       string
+		version    string
+		wantImage  string
+		wantPolicy corev1.PullPolicy
+	}{
+		{
+			name:       "mutable tag keeps PullAlways",
+			version:    "26.0-6",
+			wantImage:  "registry.redhat.io/rhbk/keycloak-rhel9:26.0-6",
+			wantPolicy: corev1.PullAlways,
+		},
+		{
+			name:       "tag with digest pins by digest",
+			version:    "26.0-6@" + digest,
+			wantImage:  "registry.redhat.io/rhbk/keycloak-rhel9:26.0-6@" + digest,
+			wantPolicy: corev1.PullIfNotPresent,
+		},
+		{
+			name:       "bare digest pins by digest",
+			version:    digest,
+			wantImage:  "registry.redhat.io/rhbk/keycloak-rhel9@" + digest,
+			wantPolicy: corev1.PullIfNotPresent,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			image, policy := ImageReference(tc.version)
+			if image != tc.wantImage {
+				t.Errorf("image = %q, want %q", image, tc.wantImage)
+			}
+			if policy != tc.wantPolicy {
+				t.Errorf("pullPolicy = %q, want %q", policy, tc.wantPolicy)
+			}
+
+			cr := baseKeycloak(nil)
+			cr.Spec.Version = tc.version
+			sts := buildStatefulSet(t, cr)
+			c := sts.Spec.Template.Spec.Containers[0]
+			if c.Image != tc.wantImage || c.ImagePullPolicy != tc.wantPolicy {
+				t.Errorf("Build(): image %q policy %q, want %q / %q", c.Image, c.ImagePullPolicy, tc.wantImage, tc.wantPolicy)
+			}
+		})
+	}
+}
+
 func TestBuildSetsRestrictedSecurityContext(t *testing.T) {
 	tests := []struct {
 		name      string
