@@ -16,6 +16,17 @@ import (
 const BusyboxImage = "registry.access.redhat.com/ubi8/ubi:8.10-1088"
 const ProvidersPATH = "/opt/keycloak/providers"
 
+// ValidateProviders returns an error for the first provider without a sha256.
+func ValidateProviders(cr *v1alpha1.Keycloak) error {
+	for _, p := range cr.Spec.Providers {
+		if p.SHA256 == "" {
+			return fmt.Errorf("spec.providers[%s].sha256 is required", p.Name)
+		}
+	}
+
+	return nil
+}
+
 func GetInitContainer(cr *v1alpha1.Keycloak) []v1.Container {
 	if len(cr.Spec.Providers) == 0 {
 		return nil

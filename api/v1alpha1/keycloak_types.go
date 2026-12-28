@@ -31,8 +31,11 @@ type KeycloakSpec struct {
 	Version string `json:"version,omitempty"`
 
 	// +optional
-	// Verbose opts the instance (and its realm import jobs) into Keycloak's
-	// --verbose debug logging; off by default for production hygiene.
+	// Verbose passes --verbose to kc.sh in the instance and in its new realm
+	// import jobs: full error details (stack traces) when a kc.sh command fails.
+	// It does not change the log level; set KC_LOG_LEVEL in additionalOptions
+	// for that. A failed import job stays as it is: delete it to run the import
+	// again with this setting.
 	Verbose bool `json:"verbose,omitempty"`
 
 	// +required
@@ -73,6 +76,48 @@ type KeycloakSpec struct {
 	// KeycloakImport. Imports from the instance's own namespace are always
 	// allowed. When unset, only same-namespace imports are allowed.
 	RealmImportPolicy *RealmImportPolicy `json:"realmImportPolicy,omitempty"`
+
+	// +optional
+	// +listType=map
+	// +listMapKey=mountPath
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:XValidation:rule="self.all(a, self.all(b, !b.mountPath.startsWith(a.mountPath + '/')))",message="a mountPath must not be under another mountPath: each entry is a file"
+	// Secret keys mounted as read-only files in the Keycloak container (and
+	// the realm import Job), e.g. a Kerberos keytab. Any change here rolls the
+	// running pods. A pod starts only when its Secrets and keys exist; a changed
+	// Secret reaches a pod only after a restart. After a wrong name or key is
+	// corrected, delete the stuck pod: it is not replaced. A realm import Job
+	// whose pod waits is rebuilt when the instance is ready again. One whose
+	// pod already ended (an evicted or deleted pod counts) is not: delete it.
+	SecretMounts []SecretMount `json:"secretMounts,omitempty"`
+}
+
+// SecretMount mounts one Secret key as a file at mountPath.
+type SecretMount struct {
+	// +kubebuilder:validation:MaxLength=256
+	// +kubebuilder:validation:Pattern=`^(/([^/.][^/]*|\.[^/.][^/]*|\.\.[^/]+))+$`
+	// +kubebuilder:validation:XValidation:rule="!['/mnt/certificates', '/opt/keycloak/providers', '/conf/truststores', '/mnt/realm-import', '/var/run/secrets/kubernetes.io/serviceaccount', '/run/secrets/kubernetes.io/serviceaccount'].exists(p, self == p || self.startsWith(p + '/') || p.startsWith(self + '/'))",message="mountPath must not be at, under or above a reserved mount: /mnt/certificates, /opt/keycloak/providers, /conf/truststores, /mnt/realm-import, /var/run/secrets/kubernetes.io/serviceaccount (also through /run)"
+	// Absolute, normalized path of the file, e.g. /etc/krb5.keytab. It must not
+	// be a directory in the image, such as /etc: the container would not start.
+	// The reserved-mount rule guards against mistakes; it is not a security
+	// control.
+	MountPath string `json:"mountPath"`
+
+	Secret SecretKeyRef `json:"secret"`
+}
+
+// Not v1.SecretKeySelector: its optional flag breaks subPath mounts, and it
+// accepts an empty name or a "../" key that the Pod API rejects only later.
+
+// SecretKeyRef names a key of a Secret in the Keycloak CR's namespace.
+type SecretKeyRef struct {
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`
+	Name string `json:"name"`
+
+	// +kubebuilder:validation:MaxLength=253
+	// +kubebuilder:validation:Pattern=`^\.?[-_a-zA-Z0-9][-._a-zA-Z0-9]*$`
+	Key string `json:"key"`
 }
 
 // RealmImportPolicy declares which source namespaces a Keycloak instance
@@ -96,14 +141,19 @@ type NetworkConfig struct {
 }
 
 type Provider struct {
+	// File name of the JAR in the providers directory.
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9._+-]*$`
 	Name string       `json:"name"`
 	URL  SecretOption `json:"url"`
 
-	// SHA256 is the required hex digest of the provider JAR; the download
-	// init container verifies it and fails closed on mismatch.
-	// +kubebuilder:validation:Required
+	// SHA256 is the hex digest of the provider JAR; the download init container
+	// verifies it and fails closed on mismatch. The operator requires it: while
+	// it is missing, the operator does not create or change the StatefulSet.
+	// The schema does not require it yet, because OLM refuses an upgrade when an
+	// existing CR misses a required field, and the previous CRD drops the field.
+	// +optional
 	// +kubebuilder:validation:Pattern=`^[a-fA-F0-9]{64}$`
-	SHA256 string `json:"sha256"`
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 type AdminUser struct {

@@ -19,6 +19,10 @@ func TestClusterRoleIsMinimal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading role.yaml: %v", err)
 	}
+	// Unmarshal reads one document only; a second one would not be checked.
+	if n := strings.Count("\n"+string(data), "\n---"); n > 1 {
+		t.Fatalf("role.yaml has %d documents, want 1", n)
+	}
 	role := &rbacv1.ClusterRole{}
 	if err := yaml.Unmarshal(data, role); err != nil {
 		t.Fatalf("parsing role.yaml: %v", err)
@@ -26,6 +30,9 @@ func TestClusterRoleIsMinimal(t *testing.T) {
 
 	got := map[string][]string{}
 	for _, rule := range role.Rules {
+		if len(rule.NonResourceURLs) > 0 {
+			t.Errorf("unaudited nonResourceURLs in role.yaml: %v", rule.NonResourceURLs)
+		}
 		for _, g := range rule.APIGroups {
 			for _, res := range rule.Resources {
 				if g == "*" || res == "*" {
@@ -43,20 +50,19 @@ func TestClusterRoleIsMinimal(t *testing.T) {
 	}
 
 	want := map[string]string{
-		"sso.stakater.com/keycloaks":                  "get;list;watch",
-		"sso.stakater.com/keycloaks/status":           "get;update",
-		"sso.stakater.com/keycloaks/finalizers":       "update",
-		"sso.stakater.com/keycloakimports":            "get;list;watch;update",
-		"sso.stakater.com/keycloakimports/status":     "get;update",
-		"sso.stakater.com/keycloakimports/finalizers": "update",
-		"apps/statefulsets":                           "create;get;list;update;watch",
-		"/services":                                   "create;get;list;update;watch",
-		"/secrets":                                    "create;delete;get;list;update;watch",
-		"batch/jobs":                                  "create;delete;get;list;watch",
-		"route.openshift.io/routes":                   "create;get;list;update;watch",
-		"route.openshift.io/routes/custom-host":       "create;get;update",
-		"monitoring.coreos.com/servicemonitors":       "create;get;list;update;watch",
-		"networking.k8s.io/networkpolicies":           "create;get;list;update;watch",
+		"sso.stakater.com/keycloaks":              "get;list;watch",
+		"sso.stakater.com/keycloaks/status":       "get;update",
+		"sso.stakater.com/keycloaks/finalizers":   "update",
+		"sso.stakater.com/keycloakimports":        "get;list;watch;update",
+		"sso.stakater.com/keycloakimports/status": "get;update",
+		"apps/statefulsets":                       "create;get;list;update;watch",
+		"/services":                               "create;get;list;update;watch",
+		"/secrets":                                "create;delete;get;list;update;watch",
+		"batch/jobs":                              "create;delete;get;list;watch",
+		"route.openshift.io/routes":               "create;get;list;update;watch",
+		"route.openshift.io/routes/custom-host":   "create;get;update",
+		"monitoring.coreos.com/servicemonitors":   "create;get;list;update;watch",
+		"networking.k8s.io/networkpolicies":       "create;get;list;update;watch",
 	}
 
 	for key, wantVerbs := range want {
