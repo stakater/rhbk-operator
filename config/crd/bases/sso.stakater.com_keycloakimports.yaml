@@ -89,6 +89,9 @@ spec:
                       type: object
                       x-kubernetes-map-type: atomic
                     value:
+                      description: |-
+                        A pointer, so that an explicit empty value survives the operator's own
+                        updates of the CR; without it, the value-or-secret rule rejects them.
                       type: string
                   required:
                   - name

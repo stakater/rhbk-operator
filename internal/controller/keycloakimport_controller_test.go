@@ -27,6 +27,7 @@ import (
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	kclient "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -141,6 +142,32 @@ var _ = Describe("KeycloakImport Controller", func() {
 				Expect(err).To(HaveOccurred(), "%s must be rejected", name)
 				Expect(errors.IsInvalid(err)).To(BeTrue(), "%s: expected schema rejection, got: %v", name, err)
 			}
+		})
+
+		It("should reconcile and delete an import with an empty substitution value", func() {
+			// Unstructured: this is the YAML that a user applies.
+			obj := &unstructured.Unstructured{Object: map[string]interface{}{
+				"apiVersion": ssov1alpha1.GroupVersion.String(),
+				"kind":       "KeycloakImport",
+				"metadata":   map[string]interface{}{"name": "import-empty-value", "namespace": "rhbk-import"},
+				"spec": map[string]interface{}{
+					"keycloakInstance": map[string]interface{}{"name": keycloak.Name, "namespace": keycloak.Namespace},
+					"json":             `{"realm": "a%.SUFFIX%"}`,
+					"substitutions":    []interface{}{map[string]interface{}{"name": "SUFFIX", "value": ""}},
+				},
+			}}
+			Expect(k8sClient.Create(ctx, obj)).To(Succeed())
+
+			cr := &ssov1alpha1.KeycloakImport{ObjectMeta: metav1.ObjectMeta{Name: obj.GetName(), Namespace: obj.GetNamespace()}}
+			ReconcileKeycloakImport(ctx, cr)
+			Expect(cr.Finalizers).NotTo(BeEmpty())
+
+			Expect(k8sClient.Delete(ctx, cr)).To(Succeed())
+			// The error is not checked: the deletion branch goes on after it removes
+			// the finalizer and fails on the deleted CR (FIX.3).
+			_, _ = (&KeycloakImportReconciler{Client: k8sClient, Scheme: k8sClient.Scheme()}).Reconcile(ctx,
+				reconcile.Request{NamespacedName: kclient.ObjectKeyFromObject(cr)})
+			Expect(errors.IsNotFound(k8sClient.Get(ctx, kclient.ObjectKeyFromObject(cr), cr))).To(BeTrue())
 		})
 
 		It("should wait for keycloak to be ready", func() {

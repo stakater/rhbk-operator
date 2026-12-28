@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -220,6 +221,17 @@ var _ = Describe("Keycloak Controller", func() {
 						s.Database.Host = ssov1alpha1.SecretOption{Value: "db"}
 						s.Database.Host.Secret = secretRef("db", "host").Secret
 					},
+				},
+				"empty database host": {
+					mutate: func(s *ssov1alpha1.KeycloakSpec) { s.Database.Host = ssov1alpha1.SecretOption{} },
+				},
+				"provider without a url": {
+					mutate: func(s *ssov1alpha1.KeycloakSpec) {
+						s.Providers = []ssov1alpha1.Provider{{Name: "spi.jar", SHA256: providerSHA256}}
+					},
+				},
+				"uppercase image digest": {
+					mutate: func(s *ssov1alpha1.KeycloakSpec) { s.Version = "26.0-6@sha256:" + strings.ToUpper(providerSHA256) },
 				},
 				"empty database password object": {
 					mutate: func(s *ssov1alpha1.KeycloakSpec) { s.Database.Password = ssov1alpha1.SecretOption{} },

@@ -70,6 +70,9 @@ spec:
                       type: object
                       x-kubernetes-map-type: atomic
                     value:
+                      description: |-
+                        A pointer, so that an explicit empty value survives the operator's own
+                        updates of the CR; without it, the value-or-secret rule rejects them.
                       type: string
                   required:
                   - name
@@ -185,7 +188,8 @@ spec:
                     type: object
                     x-kubernetes-validations:
                     - message: host needs a value or a secret reference
-                      rule: has(self.value) || has(self.secret)
+                      rule: has(self.secret) || (has(self.value) && size(self.value)
+                        > 0)
                     - message: set value or secret, not both
                       rule: '!(has(self.value) && has(self.secret))'
                   password:
@@ -256,7 +260,8 @@ spec:
                     type: object
                     x-kubernetes-validations:
                     - message: port needs a value or a secret reference
-                      rule: has(self.value) || has(self.secret)
+                      rule: has(self.secret) || (has(self.value) && size(self.value)
+                        > 0)
                     - message: set value or secret, not both
                       rule: '!(has(self.value) && has(self.secret))'
                   user:
@@ -290,7 +295,8 @@ spec:
                     type: object
                     x-kubernetes-validations:
                     - message: user needs a value or a secret reference
-                      rule: has(self.value) || has(self.secret)
+                      rule: has(self.secret) || (has(self.value) && size(self.value)
+                        > 0)
                     - message: set value or secret, not both
                       rule: '!(has(self.value) && has(self.secret))'
                 required:
@@ -366,6 +372,9 @@ spec:
                           type: string
                       type: object
                       x-kubernetes-validations:
+                      - message: url needs a value or a secret reference
+                        rule: has(self.secret) || (has(self.value) && size(self.value)
+                          > 0)
                       - message: set value or secret, not both
                         rule: '!(has(self.value) && has(self.secret))'
                   required:
@@ -503,7 +512,7 @@ spec:
                 description: |-
                   Keycloak version to install; default is 26.0-6.
                   Takes a tag (26.0-6), tag@sha256:<digest>, or bare sha256:<digest>.
-                pattern: ^(sha256:[a-fA-F0-9]{64}|[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}(@sha256:[a-fA-F0-9]{64})?)$
+                pattern: ^(sha256:[a-f0-9]{64}|[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}(@sha256:[a-f0-9]{64})?)$
                 type: string
             required:
             - database

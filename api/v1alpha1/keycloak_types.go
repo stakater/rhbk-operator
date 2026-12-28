@@ -27,7 +27,7 @@ type KeycloakSpec struct {
 	// Keycloak version to install; default is 26.0-6.
 	// Takes a tag (26.0-6), tag@sha256:<digest>, or bare sha256:<digest>.
 	//+kubebuilder:default:="26.0-6"
-	// +kubebuilder:validation:Pattern=`^(sha256:[a-fA-F0-9]{64}|[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}(@sha256:[a-fA-F0-9]{64})?)$`
+	// +kubebuilder:validation:Pattern=`^(sha256:[a-f0-9]{64}|[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}(@sha256:[a-f0-9]{64})?)$`
 	Version string `json:"version,omitempty"`
 
 	// +optional
@@ -143,8 +143,9 @@ type NetworkConfig struct {
 type Provider struct {
 	// File name of the JAR in the providers directory.
 	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9._+-]*$`
-	Name string       `json:"name"`
-	URL  SecretOption `json:"url"`
+	Name string `json:"name"`
+	// +kubebuilder:validation:XValidation:rule="has(self.secret) || (has(self.value) && size(self.value) > 0)",message="url needs a value or a secret reference"
+	URL SecretOption `json:"url"`
 
 	// SHA256 is the hex digest of the provider JAR; the download init container
 	// verifies it and fails closed on mismatch. The operator requires it: while
@@ -168,11 +169,11 @@ type Features struct {
 }
 
 type PostgresDatabase struct {
-	// +kubebuilder:validation:XValidation:rule="has(self.value) || has(self.secret)",message="host needs a value or a secret reference"
+	// +kubebuilder:validation:XValidation:rule="has(self.secret) || (has(self.value) && size(self.value) > 0)",message="host needs a value or a secret reference"
 	Host SecretOption `json:"host"`
-	// +kubebuilder:validation:XValidation:rule="has(self.value) || has(self.secret)",message="port needs a value or a secret reference"
+	// +kubebuilder:validation:XValidation:rule="has(self.secret) || (has(self.value) && size(self.value) > 0)",message="port needs a value or a secret reference"
 	Port SecretOption `json:"port"`
-	// +kubebuilder:validation:XValidation:rule="has(self.value) || has(self.secret)",message="user needs a value or a secret reference"
+	// +kubebuilder:validation:XValidation:rule="has(self.secret) || (has(self.value) && size(self.value) > 0)",message="user needs a value or a secret reference"
 	User SecretOption `json:"user"`
 	// +kubebuilder:validation:XValidation:rule="!has(self.value)",message="credentials must be a secret reference (secret:), not an inline value"
 	// +kubebuilder:validation:XValidation:rule="has(self.secret)",message="database password must reference a secret"
@@ -182,8 +183,10 @@ type PostgresDatabase struct {
 // +kubebuilder:validation:XValidation:rule="!(has(self.value) && has(self.secret))",message="set value or secret, not both"
 // +kubebuilder:validation:XValidation:rule="has(self.value) || has(self.secret)",message="a substitution needs a value or a secret reference"
 type SecretOptionVar struct {
-	Name   string                `json:"name"`
-	Value  string                `json:"value,omitempty"`
+	Name string `json:"name"`
+	// A pointer, so that an explicit empty value survives the operator's own
+	// updates of the CR; without it, the value-or-secret rule rejects them.
+	Value  *string               `json:"value,omitempty"`
 	Secret *v1.SecretKeySelector `json:"secret,omitempty"`
 }
 

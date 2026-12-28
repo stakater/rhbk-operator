@@ -23,3 +23,8 @@ Steps that a team must do because of a change in the operator or its CRDs.
   update of that `Keycloak`; newer versions reject only new inline values.
 - **`--verbose` is off (SEC.9).** `kc.sh` no longer prints stack traces when a
   command fails, for example in an import job. Set `spec.verbose: true` for them.
+- **More checks in the CRDs (SEC.8).** Correct these before the upgrade, also
+  because of the status problem in SEC.7: `instances: 0`; a `value` and a
+  `secret` on the same field; an empty database `host`, `port`, `user` or
+  provider `url`; a substitution or additional option with neither `value` nor
+  `secret`; an uppercase digest in `version`.
