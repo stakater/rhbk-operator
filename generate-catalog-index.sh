@@ -1,10 +1,11 @@
 #!/bin/bash
+set -euo pipefail
 
 DOCKER_REPO=$1
 OPERATOR_NAME=$2
 CATALOG_DIR_PATH=$3
 VERSION=$4
-GIT_TAG=$5
+GIT_TAG=${5:-}
 
 # Get entries and iterate
 CHANNEL_BUNDLES=$(yq eval-all 'select(.schema == "olm.channel") | .entries[].name' "$CATALOG_DIR_PATH"/channels.yaml | grep -v '^---$' | sort | uniq)
@@ -38,6 +39,8 @@ done
       mkdir -p "$CATALOG_DIR_PATH"/release
       yq eval-all '.' "$CATALOG_DIR_PATH"/package.yaml "$CATALOG_DIR_PATH"/channels.yaml "$CATALOG_DIR_PATH"/bundles.yaml > "$CATALOG_DIR_PATH"/release/index.yaml
       echo "  >> created index >> $CATALOG_DIR_PATH/release/index.yaml"
+      opm validate "$CATALOG_DIR_PATH"/release
+      echo "  >> index is valid"
   else
       echo "  >> release is not defined in ${CATALOG_DIR_PATH}/channels.yaml, will not create catalog index"
   fi

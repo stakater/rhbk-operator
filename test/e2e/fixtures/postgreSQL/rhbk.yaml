@@ -25,3 +25,8 @@ spec:
       value: "{{ .dbUser }}"
     password: 
       value: "{{ .dbPassword }}"
+  secretMounts:
+    - mountPath: /etc/krb5.keytab
+      secret:
+        name: {{ .keytabSecret }}
+        key: krb5.keytab

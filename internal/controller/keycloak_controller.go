@@ -147,12 +147,16 @@ func (r *KeycloakReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			DeleteFunc: func(e event.TypedDeleteEvent[client.Object]) bool {
 				return true
 			},
-			UpdateFunc: func(e event.TypedUpdateEvent[client.Object]) bool {
-				old := e.ObjectOld.(*v13.StatefulSet)
-				current := e.ObjectNew.(*v13.StatefulSet)
-
-				return !resources.IsStatefulSetReady(old) && resources.IsStatefulSetReady(current)
-			},
+			UpdateFunc: statefulSetReadinessChanged,
 		})).
 		Complete(r)
+}
+
+// statefulSetReadinessChanged passes a StatefulSet update when the instance
+// turns ready or stops being ready, so the status follows both ways.
+func statefulSetReadinessChanged(e event.TypedUpdateEvent[client.Object]) bool {
+	old := e.ObjectOld.(*v13.StatefulSet)
+	current := e.ObjectNew.(*v13.StatefulSet)
+
+	return resources.IsStatefulSetReady(old) != resources.IsStatefulSetReady(current)
 }

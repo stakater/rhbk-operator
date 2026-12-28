@@ -19,6 +19,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/go-logr/logr"
 	v1 "k8s.io/api/apps/v1"
@@ -26,7 +27,6 @@ import (
 	v13 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
 	v12 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
@@ -46,6 +46,10 @@ import (
 )
 
 const RealmImportFinalizer = "rhbk.stakater.com/finalizer"
+
+// instanceReadyPollInterval is how often an import checks again while the
+// RHBK StatefulSet is not ready.
+const instanceReadyPollInterval = 15 * time.Second
 
 // KeycloakImportReconciler reconciles a KeycloakImport object
 type KeycloakImportReconciler struct {
@@ -136,6 +140,17 @@ func (r *KeycloakImportReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		return r.HandleError(ctx, cr, err, "RHBK deployment not ready")
 	}
 
+	// The Keycloak status lags behind its StatefulSet, e.g. right after the
+	// post-import rollout below. The Keycloak status change that follows
+	// normally wakes us; the requeue covers a missed event.
+	if !resources.IsStatefulSetReady(statefulSet) {
+		if _, err = r.HandleError(ctx, cr, nil, "RHBK instance not ready"); err != nil {
+			return ctrl.Result{}, err
+		}
+
+		return ctrl.Result{RequeueAfter: instanceReadyPollInterval}, nil
+	}
+
 	importSecret := &realm.ImportRealmSecret{
 		ImportCR: cr,
 		Scheme:   r.Scheme,
@@ -145,13 +160,9 @@ func (r *KeycloakImportReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		return r.HandleError(ctx, cr, err, "Realm secret not ready")
 	}
 
-	jobs := &v14.JobList{}
-	err = r.List(ctx, jobs, client.InNamespace(cr.Spec.KeycloakInstance.Namespace), client.MatchingLabelsSelector{
-		Selector: labels.SelectorFromSet(map[string]string{
-			constants.RHBKImportOwnerLabel: cr.Name,
-		}),
-	})
-
+	// Owner name and namespace: an import never touches the Job of a
+	// same-name import from another namespace (tenant isolation).
+	jobs, err := realm.GetImportJobs(ctx, r.Client, cr)
 	if err != nil {
 		return r.HandleError(ctx, cr, err, "Failed to fetch import job")
 	}
@@ -171,29 +182,70 @@ func (r *KeycloakImportReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 
 	// If no job found create job and wait for next reconcile when job is completed
 	if found == nil {
-		importJob, err := realm.Build(cr, statefulSet, importSecret.Resource.ResourceVersion)
+		found, err = realm.Build(cr, statefulSet, importSecret.Resource.ResourceVersion)
 		if err != nil {
 			return r.HandleError(ctx, cr, err, "Failed to build import job")
 		}
 
-		err = r.Create(ctx, importJob)
+		err = r.Create(ctx, found)
 		if err != nil {
 			return ctrl.Result{Requeue: true}, err
 		}
+	}
 
-		return r.HandleError(ctx, cr, err, "Wait for new import job to be ready")
+	if !resources.IsJobCompleted(found) {
+		return r.handleUnfinishedJob(ctx, cr, found, statefulSet)
 	}
 
 	if !resources.MatchSet(statefulSet.Spec.Template.Annotations, map[string]string{
 		realm.GetImportJobAnnotation(cr): importSecret.Resource.ResourceVersion,
-	}) && resources.IsJobCompleted(found) {
+	}) {
 		err = r.rolloutChanges(ctx, cr, statefulSet, importSecret.Resource.ResourceVersion)
 		if err != nil {
 			return ctrl.Result{Requeue: true}, err
 		}
+
+		// The restarted pods serve the imported realm.
+		return r.HandleError(ctx, cr, nil, "Waiting for the RHBK instance to restart after the import")
 	}
 
 	return r.HandleSuccess(ctx, cr)
+}
+
+// handleUnfinishedJob keeps the status False until the import Job completes,
+// and replaces a Job that waits on an outdated pod spec. Only a person
+// reruns a failed import: by deleting the Job, or by changing the realm JSON
+// or a substitution (a new import Secret revision).
+func (r *KeycloakImportReconciler) handleUnfinishedJob(ctx context.Context, cr *ssov1alpha1.KeycloakImport, job *v14.Job, statefulSet *v1.StatefulSet) (ctrl.Result, error) {
+	if !job.DeletionTimestamp.IsZero() {
+		return r.HandleError(ctx, cr, nil, "Waiting for the import job to be deleted")
+	}
+
+	if resources.IsJobFailed(job) {
+		return r.HandleError(ctx, cr, nil, fmt.Sprintf("Import job %s/%s failed: delete it, or change the realm JSON or a substitution, to run it again", job.Namespace, job.Name))
+	}
+
+	rebuild, err := realm.NeedsRebuild(job, statefulSet)
+	if err != nil {
+		return r.HandleError(ctx, cr, err, "Failed to compare the import job with the pod template")
+	}
+
+	if rebuild {
+		// The Job watch passes the delete event, which builds the new Job.
+		err = r.Delete(ctx, job, client.PropagationPolicy(v12.DeletePropagationForeground))
+		if client.IgnoreNotFound(err) != nil {
+			// Returned, not only shown, so that controller-runtime retries it.
+			if _, statusErr := r.HandleError(ctx, cr, err, "Failed to delete outdated import job"); statusErr != nil {
+				return ctrl.Result{}, statusErr
+			}
+
+			return ctrl.Result{}, err
+		}
+
+		return r.HandleError(ctx, cr, nil, "Import job is outdated: rebuilding it from the new pod template")
+	}
+
+	return r.HandleError(ctx, cr, nil, "Waiting for the import job to complete")
 }
 
 func (r *KeycloakImportReconciler) rolloutChanges(ctx context.Context, kci *ssov1alpha1.KeycloakImport, statefulSet *v1.StatefulSet, version string) error {
@@ -262,19 +314,34 @@ func (r *KeycloakImportReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			CreateFunc: func(e event.TypedCreateEvent[client.Object]) bool {
 				return false
 			},
-			DeleteFunc: func(e event.TypedDeleteEvent[client.Object]) bool {
-				return false
-			},
-			UpdateFunc: func(e event.TypedUpdateEvent[client.Object]) bool {
-				old := e.ObjectOld.(*v14.Job)
-				current := e.ObjectNew.(*v14.Job)
-
-				return !resources.IsJobCompleted(old) && resources.IsJobCompleted(current)
-			},
+			DeleteFunc: unfinishedJobDeleted,
+			UpdateFunc: jobFinishedChanged,
 		})).
 		Watches(&ssov1alpha1.Keycloak{}, handler.EnqueueRequestsFromMapFunc(r.handleRHBKChanged)).
 		Watches(&v13.Secret{}, handler.EnqueueRequestsFromMapFunc(r.handleSecretChanged)).
 		Complete(r)
+}
+
+// jobFinishedChanged passes a Job update when the Job completes or fails, so
+// the status shows the result.
+func jobFinishedChanged(e event.TypedUpdateEvent[client.Object]) bool {
+	old, current := e.ObjectOld.(*v14.Job), e.ObjectNew.(*v14.Job)
+	return isImportJob(current) && resources.IsJobFinished(old) != resources.IsJobFinished(current)
+}
+
+// unfinishedJobDeleted passes the delete of a Job that did not complete, so a
+// new Job replaces it. The delete of a completed Job does not start a new
+// import by itself; the next reconcile for another reason does, as before.
+func unfinishedJobDeleted(e event.TypedDeleteEvent[client.Object]) bool {
+	job := e.Object.(*v14.Job)
+	return isImportJob(job) && !resources.IsJobCompleted(job)
+}
+
+// isImportJob keeps the Job watch to the Jobs this operator builds: the cache
+// holds every Job in the cluster.
+func isImportJob(job *v14.Job) bool {
+	_, ok := job.Labels[constants.RHBKImportOwnerLabel]
+	return ok
 }
 
 func (r *KeycloakImportReconciler) handleSecretChanged(ctx context.Context, object client.Object) []reconcile.Request {

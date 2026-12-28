@@ -30,7 +30,7 @@ epic is what makes the TEN epic safe to offer.
 
 | Story | Status |
 |---|---|
-| **TEN.1** — As a platform engineer, I want each team to run its own `Keycloak` CR in its own namespace with an independently chosen `spec.version`, so that teams upgrade on their own schedule without coordinating. **Done:** tenancy model documented (namespace-per-team, DB-per-instance, resource expectations); two instances on different versions upgrade independently in e2e; cross-tenant isolation stories (SEC.1) referenced as prerequisites. | 📝 Draft |
+| **TEN.1** — As a platform engineer, I want each team to run its own `Keycloak` CR in its own namespace with an independently chosen `spec.version`, so that teams upgrade on their own schedule without coordinating. **Done:** tenancy model documented (namespace-per-team, DB-per-instance, resource expectations); two instances on different versions upgrade independently in e2e; cross-tenant isolation stories (SEC.1) referenced as prerequisites. [e2e plan](planning/ten-1-upgrade-isolation-e2e.md) · #23, #24 | 🔨 In progress |
 
 ## Epic SEC — security hardening
 
@@ -51,6 +51,20 @@ epic is what makes the TEN epic safe to offer.
 | Story | Status |
 |---|---|
 | **FIX.1** — As an operator of the operator, I want `HasSecretReference` to tolerate substitutions without a Secret ref, so that one malformed `KeycloakImport` cannot panic the controller for the whole cluster. **Done:** nil-safe; regression test with value-only substitution; fuzz-ish table over substitution shapes. [Plan](planning/fix-1-substitution-nil-panic.md) · closes #11 | ✅ Done |
+| **FIX.2** — As a team admin, I want the Keycloak and KeycloakImport status to say not-ready while a pod or an import Job waits (for example for a missing Secret), so that GitOps health checks and automation do not act on an instance that is down. **Done:** `IsStatefulSetReady` compares ready replicas with the desired replicas and the observed generation; the StatefulSet watch reacts to ready→not-ready; an active import Job is not reported as success, and the Job is rebuilt when the pod template changes; envtest covers a pod stuck in `ContainerCreating`; the FEAT.1 e2e `oc wait` workaround is removed. Found in FEAT.1. [Plan](planning/fix-2-honest-readiness.md) | 🔨 In progress |
+| **FIX.3** — As a team admin, I want each KeycloakImport to manage only its own import Job and to handle errors and content changes cleanly, so that an import in another namespace with the same name cannot overwrite my realm Secret or block my Job, a deleted import cleans up without errors, a transient API error is retried, and a content change does not kill a running import. **Done:** the Job and import Secret names include the import namespace, with a migration for existing ones (tenant-isolation surface; FIX.2 already scopes the Job lookup); the deletion branch returns after it removes the finalizer; a Job replaced after an import Secret change is created after the old one is gone, without an AlreadyExists error, and the import shows False until then; a Create on a cache that does not hold the new Job yet does not log an AlreadyExists error; a transient API error is retried (`HandleError` returns the error); a running import Job is not killed when the import content changes; envtest covers two same-name imports in two namespaces. Found in FIX.2. | 📝 Draft |
+
+## Epic REL — releases
+
+| Story | Status |
+|---|---|
+| **REL.1** — As a cluster admin, I want each release of the operator checked for a working OLM upgrade path, so that an update never strands my installation. **Done:** `make catalog-validate` and CI reject a channel that strands a released version; the rendered catalog passes `opm validate`; an install of the previous version upgrades to the candidate on OpenShift while a Keycloak stays up. [Plan](planning/rel-1-catalog-validation.md) · #28 | 🔨 In progress |
+
+## Epic FEAT — team-requested capabilities
+
+| Story | Status |
+|---|---|
+| **FEAT.1** — As a team admin, I want to mount keys of a Secret in my namespace as read-only files in the Keycloak container, so that features that read a file (e.g. a Kerberos keytab for SPNEGO) work without a custom image or a pod patch. **Done:** `spec.secretMounts` renders a read-only `subPath` mount; invalid paths and Secret references rejected at admission (envtest); OpenShift e2e proves Keycloak can read the file; README updated. [Plan](planning/feat-1-secret-mounts.md) | 🔨 In progress |
 
 ## Epic DX — developer experience
 
