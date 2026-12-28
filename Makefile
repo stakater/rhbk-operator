@@ -353,3 +353,7 @@ catalog-build: opm ## Build a catalog image.
 .PHONY: catalog-push
 catalog-push: ## Push a catalog image.
 	$(MAKE) docker-push IMG=$(CATALOG_IMG)
+
+.PHONY: catalog-validate
+catalog-validate: ## Check that every released version can upgrade to the catalog's channel head.
+	git tag -l 'v*' | go run ./hack/catalogcheck $(CATALOG_DIR_PATH)
