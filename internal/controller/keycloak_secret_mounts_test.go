@@ -106,7 +106,7 @@ var _ = Describe("Keycloak secret mounts", func() {
 			Expect(secretFiles(podOf(kc))).To(Equal(want))
 
 			// The realm import Job copies the pod template, so it gets the same files.
-			job, err := realm.Build(&ssov1alpha1.KeycloakImport{}, GetKeycloakStatefulSet(ctx, kc), "")
+			job, err := realm.Build(&ssov1alpha1.KeycloakImport{}, GetKeycloakStatefulSet(ctx, kc), "", false)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(secretFiles(job.Spec.Template.Spec)).To(Equal(want))
 		},
@@ -126,7 +126,7 @@ var _ = Describe("Keycloak secret mounts", func() {
 		kc := newKeycloak("sm-operator")
 		create(kc)
 		ReconcileKeycloak(ctx, client.ObjectKeyFromObject(kc))
-		job, err := realm.Build(&ssov1alpha1.KeycloakImport{}, GetKeycloakStatefulSet(ctx, kc), "")
+		job, err := realm.Build(&ssov1alpha1.KeycloakImport{}, GetKeycloakStatefulSet(ctx, kc), "", false)
 		Expect(err).NotTo(HaveOccurred())
 
 		for _, m := range job.Spec.Template.Spec.Containers[0].VolumeMounts {

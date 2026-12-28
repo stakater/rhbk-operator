@@ -90,7 +90,7 @@ var _ = Describe("Honest readiness", func() {
 		built := &appsv1.StatefulSet{Spec: appsv1.StatefulSetSpec{Template: v1.PodTemplateSpec{
 			Spec: v1.PodSpec{Containers: []v1.Container{{Name: "rhbk", Image: "rhbk:1"}}},
 		}}}
-		job, err := realm.Build(kci, built, "1")
+		job, err := realm.Build(kci, built, "1", false)
 		Expect(err).NotTo(HaveOccurred())
 		changed := built.DeepCopy()
 		changed.Spec.Template.Spec.Containers[0].Image = "rhbk:2"

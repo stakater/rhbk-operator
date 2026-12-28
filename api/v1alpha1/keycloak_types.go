@@ -28,6 +28,14 @@ type KeycloakSpec struct {
 	//+kubebuilder:default:="26.0-6"
 	Version string `json:"version,omitempty"`
 
+	// +optional
+	// Verbose passes --verbose to kc.sh in the instance and in its new realm
+	// import jobs: full error details (stack traces) when a kc.sh command fails.
+	// It does not change the log level; set KC_LOG_LEVEL in additionalOptions
+	// for that. A failed import job stays as it is: delete it to run the import
+	// again with this setting.
+	Verbose bool `json:"verbose,omitempty"`
+
 	// +required
 	// PostgreSQL Database configurations
 	Database *PostgresDatabase `json:"database"`

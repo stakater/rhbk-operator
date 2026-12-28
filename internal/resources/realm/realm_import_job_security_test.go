@@ -1,6 +1,7 @@
 package realm_test
 
 import (
+	"strings"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -52,9 +53,22 @@ func TestImportJobInheritsRestrictedSecurityContext(t *testing.T) {
 	cr := &v1alpha1.KeycloakImport{
 		ObjectMeta: metav1.ObjectMeta{Name: "realm", Namespace: "team-a"},
 	}
-	job, err := realm.Build(cr, ks.Resource, "rev1")
+	job, err := realm.Build(cr, ks.Resource, "rev1", false)
 	if err != nil {
 		t.Fatalf("realm.Build() failed: %v", err)
+	}
+
+	for _, arg := range job.Spec.Template.Spec.Containers[0].Args {
+		if strings.Contains(arg, "--verbose") {
+			t.Error("import job must not run kc.sh --verbose by default (SEC.9)")
+		}
+	}
+	loud, err := realm.Build(cr, ks.Resource, "rev1", true)
+	if err != nil {
+		t.Fatalf("realm.Build(verbose) failed: %v", err)
+	}
+	if args := loud.Spec.Template.Spec.Containers[0].Args; !strings.Contains(strings.Join(args, " "), "--verbose") {
+		t.Error("verbose=true must add --verbose to the import job")
 	}
 
 	podSpec := job.Spec.Template.Spec
