@@ -105,6 +105,7 @@ loads providers without a custom image build. Full comparison:
 ```sh
 make test     # manifests, generate, fmt, vet, envtest suite
 make lint     # golangci-lint
+make test-e2e # e2e suite on an OpenShift cluster, see docs/e2e.md
 make install run  # CRDs + run the manager locally
 ```
 

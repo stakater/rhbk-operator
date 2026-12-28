@@ -1,3 +1,7 @@
+#### Run the e2e suite
+A release needs a green e2e run on OpenShift, recorded in `docs/e2e-runs.md`.
+CI blocks a new version in `catalog/channels.yaml` without it. See [docs/e2e.md](docs/e2e.md).
+
 #### Update release version in Makefile
 ``VERSION ?= {{VERSION}}`` for example 0.0.5
 
