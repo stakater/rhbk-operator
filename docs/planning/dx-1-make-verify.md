@@ -13,16 +13,16 @@ there); this story ports it.
 ## Governing constraints
 
 - Honesty invariant: the gate must actually fail on stale codegen, not just
-  re-generate and shrug — hence `codegen-check` uses `git diff --exit-code`.
+  re-generate and shrug — hence `hack/verify-no-diff.sh`.
 - Invariant 5: the shared `stakater/.github` workflow is not modified; the
   verify job is additive in this repo's own workflow.
 
 ## Design
 
-- `Makefile`: `verify: test lint codegen-check` (test already runs
-  manifests/generate/fmt/vet + envtest) and `codegen-check` (fails if
-  `config/crd`, `config/rbac` or `zz_generated.deepcopy.go` differ from HEAD
-  after regeneration).
+- `Makefile`: `verify` runs `fmt manifests generate` through
+  `hack/verify-no-diff.sh`, then `vet build lint test`. The script compares the
+  tree before and after the run, so it also finds a new generated file that is
+  not committed, and it works on uncommitted edits.
 - `.github/workflows/pull_request.yaml`: new `verify` job (checkout,
   setup-go from go.mod, `make verify`) beside the shared operator workflow.
 - `hack/verify-hook.sh` + committed `.claude/settings.json`: PostToolUse on
@@ -34,8 +34,8 @@ there); this story ports it.
 
 Build tooling, verified by execution rather than unit tests — output seen:
 - hook pipe-test: docs edit → no-op; Go edit → full `make verify` green;
-- `codegen-check` negative test: a stale byte in `config/rbac/role.yaml`
-  fails the target (exit 2), clean tree passes.
+- stale CRD, stale deepcopy, unformatted Go, new untracked file → the no-diff
+  step fails and names the file; clean or regenerated tree → passes.
 
 ## Out of scope
 

@@ -83,9 +83,10 @@ A coding change is done only when:
 - Docs moved with the code: roadmap story status, planning doc, any affected
   `docs/` content.
 
-`make verify` (test · lint · codegen-check) is the single gate: the DoD, CI's
-verify job, and the post-edit hook (`hack/verify-hook.sh`, wired in
-`.claude/settings.json`) all run it. "Done but unverified" should not be able
+`make verify` is the single gate: the DoD, CI's verify job, and the post-edit
+hook (`hack/verify-hook.sh`, wired in `.claude/settings.json`) all run it. It
+fails if `fmt`, `manifests` or `generate` change a file (new files count too),
+then runs vet, build, lint and test. "Done but unverified" should not be able
 to exist (DX.1).
 
 ## Go / operator conventions

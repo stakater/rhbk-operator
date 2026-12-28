@@ -30,6 +30,10 @@ HTTP error page can be saved as a "JAR" without complaint.
   `SHA256 string \`json:"sha256"\`` — **required**,
   `+kubebuilder:validation:Pattern=^[a-fA-F0-9]{64}$`. Breaking change for
   existing CRs: migration = add the field (release note in PR).
+  **Changed in review:** the schema keeps the field optional for one release
+  and the operator requires it, because OLM refuses an upgrade when an existing
+  CR misses a required field, while the old CRD drops the field. See
+  `docs/upgrade-notes.md`.
 - `internal/resources/realm/providers_import_init_container.go`: rewrite the
   one-liner into a fail-closed script:
   - `set -euo pipefail`
