@@ -19,7 +19,9 @@ spec:
     user:
       value: e2e
     password:
-      value: test123
+      secret:
+        name: e2e-rhbk-db
+        key: password
   instances: 1
   admin:
     username:

@@ -16,3 +16,8 @@ Steps that a team must do because of a change in the operator or its CRDs.
   is open only for the OpenShift router, so an application in the cluster must
   use the Route host, not the Service. A team that needs the Service adds its
   own NetworkPolicy: policies add up.
+- **Passwords only from a Secret (SEC.7).** Before the upgrade, move
+  `spec.admin.password.value` and `spec.database.password.value` into a Secret
+  and use `secret:`. The old CRD accepts it already. If you skip this, the API
+  server on Kubernetes 1.29 (OpenShift 4.16) or older rejects each status
+  update of that `Keycloak`; newer versions reject only new inline values.

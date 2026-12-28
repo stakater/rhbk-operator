@@ -22,4 +22,6 @@ spec:
     user:
       value: "{{ .dbUser }}"
     password:
-      value: "{{ .dbPassword }}"
+      secret:
+        name: {{ .dbHost }}-db
+        key: password

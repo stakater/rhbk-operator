@@ -69,10 +69,13 @@ func newKeycloak(name string, mounts ...ssov1alpha1.SecretMount) *ssov1alpha1.Ke
 		Spec: ssov1alpha1.KeycloakSpec{
 			Instances: &[]int32{1}[0],
 			Database: &ssov1alpha1.PostgresDatabase{
-				Host:     ssov1alpha1.SecretOption{Value: "db"},
-				Port:     ssov1alpha1.SecretOption{Value: "5432"},
-				User:     ssov1alpha1.SecretOption{Value: "rhbk"},
-				Password: ssov1alpha1.SecretOption{Value: "rhbk"},
+				Host: ssov1alpha1.SecretOption{Value: "db"},
+				Port: ssov1alpha1.SecretOption{Value: "5432"},
+				User: ssov1alpha1.SecretOption{Value: "rhbk"},
+				Password: ssov1alpha1.SecretOption{Secret: &v1.SecretKeySelector{
+					LocalObjectReference: v1.LocalObjectReference{Name: "db"},
+					Key:                  "password",
+				}},
 			},
 			SecretMounts: mounts,
 		},

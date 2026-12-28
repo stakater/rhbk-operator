@@ -23,8 +23,10 @@ spec:
       value: "5432"
     user: 
       value: "{{ .dbUser }}"
-    password: 
-      value: "{{ .dbPassword }}"
+    password:
+      secret:
+        name: {{ .dbHost }}-db
+        key: password
   secretMounts:
     - mountPath: /etc/krb5.keytab
       secret:
