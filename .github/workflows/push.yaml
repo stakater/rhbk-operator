@@ -10,8 +10,26 @@ on:
       - 'examples/**'
 
 jobs:
+  release-gate:
+    name: Release gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the e2e record of a new version
+        run: hack/check-release-gate.sh "$BASE"
+        env:
+          BASE: ${{ github.event.before }}
+
   push-operator:
     name: Push Operator
+    needs: release-gate
     if: "! contains(toJSON(github.event.commits.*.message), '[skip-ci]')"
     uses: stakater/.github/.github/workflows/operator_push.yaml@main
     secrets:

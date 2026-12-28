@@ -116,10 +116,18 @@ vet: ## Run go vet against code.
 test: manifests generate fmt vet envtest ## Run tests.
 	KUBEBUILDER_ASSETS="$(shell $(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" go test $$(go list ./... | grep -v /e2e) -v -coverprofile cover.out
 
-# Utilize Kind or modify the e2e tests to load the image locally, enabling compatibility with other vendors.
-.PHONY: test-e2e  # Run the e2e tests against a Kind k8s instance that is spun up.
-test-e2e:
-	go test ./test/e2e/ -v -ginkgo.v
+# Longer than go test's own 10m limit; one instance alone may take 10m to start.
+E2E_TIMEOUT ?= 90m
+
+.PHONY: test-e2e
+test-e2e: ## Run the e2e suite against the current OpenShift context (docs/e2e.md).
+	go test ./test/e2e/ -count=1 -timeout $(E2E_TIMEOUT) -v -ginkgo.v -ginkgo.timeout $(E2E_TIMEOUT)
+
+.PHONY: release-gate
+release-gate: ## Check that a new catalog version has a recorded green e2e run.
+	hack/check-release-gate.sh $(RELEASE_BASE)
+
+RELEASE_BASE ?= origin/main
 
 .PHONY: lint
 lint: golangci-lint ## Run golangci-lint linter & yamllint
