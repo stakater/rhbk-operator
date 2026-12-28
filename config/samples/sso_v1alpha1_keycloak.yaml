@@ -9,7 +9,7 @@ metadata:
 spec:
   instances: 2
   # Tag form floats with Red Hat re-tags; in production pin the digest:
-  # version: "26.0-6@sha256:<digest>"  # pulls IfNotPresent, upgrades only on CR change
+  # version: "26.0-6@sha256:<digest>"  # pulls IfNotPresent; change the digest to upgrade
   # version: "26.0-6"
   admin:
     username:
