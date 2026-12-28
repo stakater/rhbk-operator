@@ -88,9 +88,11 @@ Full samples in [config/samples/](config/samples/).
 
 The operator is cluster-scoped; CRs are namespaced. Give each team a namespace,
 a `Keycloak` CR, and a PostgreSQL — each team bumps its own `spec.version` and
-upgrades independently. Isolation hardening is in progress: see the
-[roadmap](docs/roadmap.md) and the `security`-labeled issues before offering
-this to untrusted tenants.
+upgrades independently. The model, the one-database-per-instance rule, the
+upgrade runbook and the isolation guarantees (and their limits) are documented
+in **[docs/tenancy.md](docs/tenancy.md)**; changes that need action from a team
+are in [docs/upgrade-notes.md](docs/upgrade-notes.md); live-cluster e2e proof is still
+tracked by #23/#24 — read that doc before offering this to untrusted tenants.
 
 ## vs. the official Red Hat operator
 
