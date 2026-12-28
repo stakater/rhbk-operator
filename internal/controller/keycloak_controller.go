@@ -37,6 +37,7 @@ import (
 	ssov1alpha1 "github.com/stakater/rhbk-operator/api/v1alpha1"
 	"github.com/stakater/rhbk-operator/internal/resources"
 	"github.com/stakater/rhbk-operator/internal/resources/monitoring"
+	"github.com/stakater/rhbk-operator/internal/resources/realm"
 	"github.com/stakater/rhbk-operator/internal/resources/rhbk"
 )
 
@@ -85,6 +86,12 @@ func (r *KeycloakReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	err = routeResource.CreateOrUpdate(ctx, r.Client)
 	if err != nil {
 		return r.HandleError(ctx, cr, err, "route setup not ready")
+	}
+
+	// Before the StatefulSet: a running instance from before sha256 existed must
+	// keep its pods until the digest is set.
+	if err := realm.ValidateProviders(cr); err != nil {
+		return r.HandleError(ctx, cr, err, "Provider verification not possible")
 	}
 
 	statefulSetResource := &rhbk.RHBKStatefulSet{

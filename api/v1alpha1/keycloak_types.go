@@ -130,8 +130,19 @@ type NetworkConfig struct {
 }
 
 type Provider struct {
+	// File name of the JAR in the providers directory.
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9][A-Za-z0-9._+-]*$`
 	Name string       `json:"name"`
 	URL  SecretOption `json:"url"`
+
+	// SHA256 is the hex digest of the provider JAR; the download init container
+	// verifies it and fails closed on mismatch. The operator requires it: while
+	// it is missing, the operator does not create or change the StatefulSet.
+	// The schema does not require it yet, because OLM refuses an upgrade when an
+	// existing CR misses a required field, and the previous CRD drops the field.
+	// +optional
+	// +kubebuilder:validation:Pattern=`^[a-fA-F0-9]{64}$`
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 type AdminUser struct {

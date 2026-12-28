@@ -22,6 +22,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	route "github.com/openshift/api/route/v1"
+	"github.com/redhat-cop/operator-utils/pkg/util/apis"
 	appsv1 "k8s.io/api/apps/v1"
 	v1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -37,6 +38,7 @@ var _ = Describe("Keycloak Controller", func() {
 	Context("When reconciling a resource", func() {
 		const resourceName = "test-resource"
 		const resourceNs = "rhbk-instance"
+		const providerSHA256 = "b5bb9d8014a0f9b1d61e21e796d78dccdf1352f23cd32812f4850b878ae4944c"
 
 		ctx := context.Background()
 
@@ -58,8 +60,9 @@ var _ = Describe("Keycloak Controller", func() {
 					},
 					Providers: []ssov1alpha1.Provider{
 						{
-							Name: "keycloak-metrics-spi-6.0.0.jar",
-							URL:  ssov1alpha1.SecretOption{Value: "https://github.com/stakater/keycloak-metrics-spi/releases/download/6.0.0/keycloak-metrics-spi-6.0.0.jar"},
+							Name:   "keycloak-metrics-spi-6.0.0.jar",
+							URL:    ssov1alpha1.SecretOption{Value: "https://github.com/stakater/keycloak-metrics-spi/releases/download/6.0.0/keycloak-metrics-spi-6.0.0.jar"},
+							SHA256: providerSHA256,
 						},
 					},
 				},
@@ -104,10 +107,56 @@ var _ = Describe("Keycloak Controller", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(statefulSet.Spec.Template.Spec.InitContainers).To(HaveLen(1))
-			Expect(statefulSet.Spec.Template.Spec.InitContainers[0].Args).To(Equal([]string{
-				"-c",
-				"mkdir -p /opt/keycloak/providers; curl -LJ --show-error --cacert conf/truststores/ca-bundle.crt -o /opt/keycloak/providers/keycloak-metrics-spi-6.0.0.jar $(KEYCLOAK_METRICS_SPI_6_0_0_JAR)",
-			}))
+			script := statefulSet.Spec.Template.Spec.InitContainers[0].Args[1]
+			Expect(script).To(ContainSubstring("set -euo pipefail"))
+			Expect(script).To(ContainSubstring(
+				`curl -Lf --show-error --cacert conf/truststores/ca-bundle.crt -o "$PROVIDERS_DIR/keycloak-metrics-spi-6.0.0.jar" "${KEYCLOAK_METRICS_SPI_6_0_0_JAR}"`))
+			Expect(script).To(ContainSubstring(
+				providerSHA256 + `  $PROVIDERS_DIR/keycloak-metrics-spi-6.0.0.jar" | sha256sum -c -`))
+		})
+
+		It("should not touch the StatefulSet while a provider has no sha256", func() {
+			key := client.ObjectKeyFromObject(keycloak)
+			ReconcileKeycloak(ctx, key)
+			before := GetKeycloakStatefulSet(ctx, keycloak)
+
+			By("dropping the digest, as on an instance from before the field existed")
+			Expect(k8sClient.Get(ctx, key, keycloak)).To(Succeed())
+			keycloak.Spec.Providers[0].SHA256 = ""
+			keycloak.Spec.Version = "26.2-1"
+			Expect(k8sClient.Update(ctx, keycloak)).To(Succeed())
+			ReconcileKeycloak(ctx, key)
+
+			Expect(GetKeycloakStatefulSet(ctx, keycloak).ResourceVersion).To(Equal(before.ResourceVersion))
+			Expect(k8sClient.Get(ctx, key, keycloak)).To(Succeed())
+			Expect(keycloak.Status.IsReady()).To(BeFalse())
+			Expect(keycloak.Status.ConditionMsg(apis.ReconcileSuccess)).To(ContainSubstring("sha256 is required"))
+
+			By("setting the digest")
+			keycloak.Spec.Providers[0].SHA256 = providerSHA256
+			Expect(k8sClient.Update(ctx, keycloak)).To(Succeed())
+			ReconcileKeycloak(ctx, key)
+			Expect(GetKeycloakStatefulSet(ctx, keycloak).Spec.Template.Spec.Containers[0].Image).To(HaveSuffix(":26.2-1"))
+		})
+
+		It("should reject an unsafe provider name at admission", func() {
+			for _, name := range []string{"$(id).jar", "../spi.jar", `a".jar`} {
+				unsafe := &ssov1alpha1.Keycloak{
+					ObjectMeta: metav1.ObjectMeta{Name: "test-resource-unsafe-provider", Namespace: resourceNs},
+					Spec: ssov1alpha1.KeycloakSpec{
+						Instances: &[]int32{1}[0],
+						Database:  keycloak.Spec.Database,
+						Providers: []ssov1alpha1.Provider{{
+							Name:   name,
+							URL:    ssov1alpha1.SecretOption{Value: "https://example.com/spi.jar"},
+							SHA256: providerSHA256,
+						}},
+					},
+				}
+				err := k8sClient.Create(ctx, unsafe)
+				Expect(errors.IsInvalid(err)).To(BeTrue(), "%s: expected schema rejection, got: %v", name, err)
+				Expect(err.Error()).To(ContainSubstring("spec.providers[0].name"))
+			}
 		})
 
 		It("should successfully reconcile resources", func() {
