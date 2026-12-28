@@ -58,8 +58,8 @@ func (s *ImportRealmSecret) CreateOrUpdate(ctx context.Context, c client.Client)
 			}
 
 			value = string(secret.Data[sub.Secret.Key])
-		} else {
-			value = sub.Value
+		} else if sub.Value != nil {
+			value = *sub.Value
 		}
 		escapedValue, err := resources.EscapeString(value)
 		if err != nil {

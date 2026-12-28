@@ -127,8 +127,8 @@ func (ks *RHBKStatefulSet) DecorateENV(vars []v12.EnvVar) []v12.EnvVar {
 				Name: env.Name,
 			}
 
-			if env.Value != "" {
-				replacement.Value = env.Value
+			if env.Value != nil {
+				replacement.Value = *env.Value
 			} else if env.Secret != nil {
 				replacement.ValueFrom = &v12.EnvVarSource{
 					SecretKeyRef: env.Secret,
