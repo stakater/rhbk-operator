@@ -36,8 +36,14 @@ var excludeJobFields = append(excludeFields, []string{
 	"$.metadata.name",
 }...)
 
+// The host has the domain of the cluster, and only newer clusters set the
+// generation of a Route.
+var excludeRouteFields = append(excludeFields[:len(excludeFields):len(excludeFields)],
+	"$.metadata.generation", "$.spec.host")
+
 var excludeFieldMap = map[string][]string{
-	"job": excludeJobFields,
+	"job":   excludeJobFields,
+	"route": excludeRouteFields,
 }
 
 func MatchYAMLResource(resource interface{}, snapshotName ...string) {
