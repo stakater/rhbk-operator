@@ -32,6 +32,7 @@ func TestImportRealmSecretCreateOrUpdate(t *testing.T) {
 		},
 	}
 
+	teamA := "Team A"
 	tests := []struct {
 		name          string
 		substitutions []v1alpha1.SecretOptionVar
@@ -55,7 +56,7 @@ func TestImportRealmSecretCreateOrUpdate(t *testing.T) {
 		{
 			name: "value-only substitution must not panic and must be used",
 			substitutions: []v1alpha1.SecretOptionVar{
-				{Name: "DISPLAY_NAME", Value: "Team A"},
+				{Name: "DISPLAY_NAME", Value: &teamA},
 			},
 			json:         `{"displayName": "%.DISPLAY_NAME%"}`,
 			wantRendered: `{"displayName": "Team A"}`,
@@ -63,7 +64,7 @@ func TestImportRealmSecretCreateOrUpdate(t *testing.T) {
 		{
 			name: "mixed value and secret substitutions",
 			substitutions: []v1alpha1.SecretOptionVar{
-				{Name: "DISPLAY_NAME", Value: "Team A"},
+				{Name: "DISPLAY_NAME", Value: &teamA},
 				{
 					Name: "CLIENT_SECRET",
 					Secret: &v1.SecretKeySelector{

@@ -95,13 +95,6 @@ rules:
 - apiGroups:
   - sso.stakater.com
   resources:
-  - keycloakimports/finalizers
-  - keycloaks/finalizers
-  verbs:
-  - update
-- apiGroups:
-  - sso.stakater.com
-  resources:
   - keycloakimports/status
   - keycloaks/status
   verbs:
@@ -115,3 +108,9 @@ rules:
   - get
   - list
   - watch
+- apiGroups:
+  - sso.stakater.com
+  resources:
+  - keycloaks/finalizers
+  verbs:
+  - update

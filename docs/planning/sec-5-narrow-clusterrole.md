@@ -21,6 +21,7 @@ must be minimal, justified, and documented as a trust boundary.
 | keycloaks/status | get;update | patch |
 | keycloaks/finalizers | update — required by OpenShift's OwnerReferencesPermissionEnforcement for `blockOwnerDeletion` on owned objects | — |
 | keycloakimports | get;list;watch;update (finalizer add/remove via `Update`) | create;patch;delete |
+| keycloakimports/finalizers | none: no object has a `KeycloakImport` as owner, and the finalizer changes through the main resource | update |
 | keycloakimports/status | get;update | patch |
 | statefulsets (keycloak ctrl) | get;list;watch;create;update (`CreateOrUpdate`) | patch;delete |
 | statefulsets (import ctrl) | get;list;watch;update (`rolloutChanges`) | — |
@@ -31,6 +32,13 @@ must be minimal, justified, and documented as a trust boundary.
 | networkpolicies | get;list;watch;create;update | — (added minimal in SEC.4) |
 | jobs | get;list;watch;create;delete (`Create`, foreground `Delete`; never updated) | update |
 | secrets | get;list;watch;create;update;delete — all exercised: read realm/substitution secrets, create/update the import secret, delete it on cleanup | none (trust boundary, documented) |
+
+**Known limit.** OpenShift's OwnerReferencesPermissionEnforcement also asks for
+`delete` on an object when an update changes its `ownerReferences`. So the
+operator cannot adopt a StatefulSet, ServiceMonitor, Service, Route or
+NetworkPolicy that has no owner, for example after a delete of the `Keycloak`
+with `--cascade=orphan`. Delete the orphaned object; the operator creates it
+again.
 
 ## Governing constraints
 

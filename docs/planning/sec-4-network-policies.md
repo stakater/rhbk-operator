@@ -35,10 +35,11 @@ tenants is load-bearing, not optional.
     TEN.1).
   - `policyTypes: [Ingress]` (egress untouched: DB/JAR downloads/DNS keep
     working).
-  - Rule 1: port 7800/TCP from pods with `app: rhbk` in the same namespace
+  - Rule 1: ports 7800/TCP and 57800/TCP (JGroups failure detection) from pods with `app: rhbk` in the same namespace
     only (JGroups pod-to-pod).
   - Rule 2: port 8443/TCP from namespaces labeled
-    `policy-group.network.openshift.io/ingress: ""` (the OpenShift router).
+    `policy-group.network.openshift.io/ingress: ""` (the OpenShift router) or
+    `policy-group.network.openshift.io/host-network: ""` (a HostNetwork router).
   - Rule 3: port 9000/TCP from namespaces labeled
     `network.openshift.io/policy-group: monitoring` (Prometheus).
   - Kubelet probes are not blocked: OpenShift's OVN-Kubernetes admits
