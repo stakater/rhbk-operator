@@ -19,7 +19,9 @@ spec:
     user:
       value: e2e
     password:
-      value: test123
+      secret:
+        name: e2e-rhbk-db
+        key: password
   instances: 1
   admin:
     username:
@@ -30,6 +32,14 @@ spec:
       secret:
         name: admin-secret
         key: password
+  realmImportPolicy:
+    allowedNamespaces:
+      - e2e-realm
+  secretMounts:
+    - mountPath: /etc/krb5.keytab
+      secret:
+        name: rhbk-krb5-keytab
+        key: krb5.keytab
 status:
   conditions:
     - type: ReconcileSuccess

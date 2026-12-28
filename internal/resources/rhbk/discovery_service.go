@@ -22,6 +22,10 @@ type RHBKDiscoveryService struct {
 
 const DiscoveryPort = 7800
 
+// FailureDetectionPort is where JGroups FD_SOCK2 listens: the "kubernetes"
+// cache stack sets it to the transport port plus 50000.
+const FailureDetectionPort = DiscoveryPort + 50000
+
 func GetDiscoverySvcName(cr *v1alpha1.Keycloak) string {
 	return cr.Name + "-discovery"
 }

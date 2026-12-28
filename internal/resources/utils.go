@@ -32,8 +32,21 @@ func DecorateDefaultLabels(existing map[string]string) {
 }
 
 func IsJobCompleted(job *v1.Job) bool {
+	return hasJobCondition(job, v1.JobComplete)
+}
+
+func IsJobFailed(job *v1.Job) bool {
+	return hasJobCondition(job, v1.JobFailed)
+}
+
+// IsJobFinished reports whether the Job completed or failed.
+func IsJobFinished(job *v1.Job) bool {
+	return IsJobCompleted(job) || IsJobFailed(job)
+}
+
+func hasJobCondition(job *v1.Job, conditionType v1.JobConditionType) bool {
 	for _, condition := range job.Status.Conditions {
-		if condition.Type == v1.JobComplete {
+		if condition.Type == conditionType {
 			return condition.Status == v13.ConditionTrue
 		}
 	}
@@ -41,12 +54,22 @@ func IsJobCompleted(job *v1.Job) bool {
 	return false
 }
 
+// IsStatefulSetReady reports whether the StatefulSet controller has seen the
+// current spec and every desired pod runs it and is ready, as
+// `oc rollout status` decides for a partitioned RollingUpdate.
 func IsStatefulSetReady(sts *v12.StatefulSet) bool {
 	if sts == nil {
 		return false
 	}
 
-	return sts.Status.ReadyReplicas == sts.Status.Replicas
+	desired := int32(1)
+	if sts.Spec.Replicas != nil {
+		desired = *sts.Spec.Replicas
+	}
+
+	return sts.Status.ObservedGeneration >= sts.Generation &&
+		sts.Status.ReadyReplicas >= desired &&
+		sts.Status.UpdatedReplicas >= desired
 }
 
 func MatchSet(set1 map[string]string, set2 map[string]string) bool {
