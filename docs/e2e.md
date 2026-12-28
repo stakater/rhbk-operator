@@ -36,6 +36,8 @@ E2E_EXPOSE_REGISTRY=true make test-e2e
 | `E2E_OPERATOR_IMG` | empty | Deploys this image. The suite does not build an image or use the cluster registry. |
 | `E2E_EXPOSE_REGISTRY` | `false` | Lets the suite set `defaultRoute: true` on the cluster image registry. The suite sets it back to `false` at the end. |
 | `E2E_ALLOW_EXISTING` | `false` | Runs although the cluster has Keycloak instances. Use it only for leftovers of an aborted run. |
+| `E2E_RHBK_VERSION` | `26.0-6` | The RHBK version that the upgrade test starts from. |
+| `E2E_RHBK_UPGRADE_VERSION` | `26.2-21` | The RHBK version that the upgrade test goes to. |
 | `E2E_TIMEOUT` | `90m` | The time limit for the full suite. |
 
 ## What the suite changes

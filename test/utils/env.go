@@ -131,10 +131,14 @@ func (env *E2ETestEnv) Setup() (err error) {
 	return env.waitForController()
 }
 
+func optedIn(name string) bool {
+	return os.Getenv(name) == "true"
+}
+
 // refuseExistingInstances stops the suite before it changes a cluster that
 // has Keycloak instances: the operator under test would reconcile them too.
 func refuseExistingInstances() error {
-	if os.Getenv(allowExistingEnv) == "true" {
+	if optedIn(allowExistingEnv) {
 		return nil
 	}
 
@@ -241,7 +245,7 @@ func (env *E2ETestEnv) registryRoute() (string, error) {
 	}
 
 	if exposed != "true" {
-		if os.Getenv(exposeRegistryEnv) != "true" {
+		if !optedIn(exposeRegistryEnv) {
 			return "", fmt.Errorf("the image registry has no default route: set %s to an image the cluster can pull, "+
 				"or set %s=true to expose the registry during the run", operatorImageEnv, exposeRegistryEnv)
 		}
