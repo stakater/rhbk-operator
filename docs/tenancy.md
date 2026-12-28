@@ -13,7 +13,7 @@ schedule, with no cross-team coordination. (Story TEN.1, issue #14.)
 | Database | **One PostgreSQL per instance — never shared across instances or versions.** Keycloak migrates its schema on upgrade; two versions against one database corrupt each other. |
 | Version | `spec.version` per CR, digest-pinned in production (`26.0-6@sha256:…`) so an upgrade is always an explicit CR change (SEC.6). |
 | Realms | Imported via `KeycloakImport`, usually from the same namespace. Cross-namespace import requires the *instance owner's* opt-in (`spec.realmImportPolicy.allowedNamespaces`, SEC.1). |
-| Registry | Each team namespace needs the `registry.redhat.io` pull secret (link it to the default ServiceAccount or reference it in the namespace's secrets). |
+| Registry | Each team namespace needs access to `registry.redhat.io`: the cluster pull secret, or a secret linked to the default ServiceAccount (`oc secrets link default <secret> --for=pull`). |
 
 ## Resource expectations
 
@@ -26,32 +26,53 @@ window cost more than the memory does.
 
 ## Upgrade runbook (per team)
 
+An upgrade is a maintenance event with downtime. Keycloak migrates the
+database schema when the new version starts, and two versions must not use one
+database at the same time. The StatefulSet replaces one pod at a time, so with
+two or more replicas the old version still serves while the new one migrates.
+
 1. Pick the target RHBK release and its image digest
    (`skopeo inspect docker://registry.redhat.io/rhbk/keycloak-rhel9:<tag>`).
-2. Bump `spec.version: "<tag>@sha256:<digest>"` in your GitOps repo.
-3. Merge. Only **your** StatefulSet rolls (partition-0 rolling update);
-   Keycloak migrates **your** database schema on first start.
-4. Nothing else in the cluster changes — other teams' instances, imports
-   and networks are untouched.
+2. Plan a maintenance window.
+3. Set `spec.instances: 1`. Wait until only one Keycloak pod is left.
+4. Back up the database. The schema migration is not reversible.
+5. Set `spec.version: "<tag>@sha256:<digest>"`. The old pod stops before the
+   new pod starts.
+6. Wait until the `Keycloak` is ready, and test a login.
+7. Set `spec.instances` back to the old number.
 
-Rollback is the same change in reverse **only if the schema migration has
-not run**; after that, restore the database backup first (take one before
-every upgrade — Keycloak schema migrations are not reversible).
+Other teams' instances, imports and networks do not change.
+
+### Rollback
+
+If the new version has started, a change of `spec.version` is not enough: the
+schema can already be migrated.
+
+1. Stop the pods: `oc scale statefulset/<name> --replicas=0`. The CR cannot do
+   this, because `spec.instances` has a minimum of 1. Do not change the CR until
+   step 3: each change makes the operator start the pods again.
+2. Restore the database backup.
+3. Set `spec.version` back to the old value. The operator starts the pods again.
+
+If the new pod never started (for example, a wrong digest), set `spec.version`
+back and delete the stuck pod: the StatefulSet does not replace it by itself.
+
+This runbook has not been run on a live cluster yet.
 
 ## Isolation guarantees — and their limits
 
 - **Realm imports**: cross-namespace imports are denied unless your CR
   allows the source namespace (SEC.1, envtest-enforced).
-- **Network**: a per-instance NetworkPolicy admits JGroups (7800) only from
+- **Network**: a per-instance NetworkPolicy admits JGroups (7800, 57800) only from
   your namespace's RHBK pods, HTTPS only from the router, management only
   from monitoring (SEC.4, ADR 0001). Requires a NetworkPolicy-enforcing CNI
   (OpenShift OVN-Kubernetes: yes).
 - **Pods**: restricted securityContext (SEC.3); provider JARs verified
   against a required sha256 (SEC.2).
-- **Limits to know about**: the pod selector scope is `app: rhbk` within
-  the namespace — don't run two instances in one namespace expecting
-  network isolation *between them*; and the operator's ServiceAccount can
-  read Secrets cluster-wide by design (see
+- **Limits to know about**: do not run two instances in one namespace. The
+  Services, JGroups discovery and the NetworkPolicy all select `app: rhbk`, so
+  the Route of one instance also sends traffic to the pods of the other. And
+  the operator's ServiceAccount can read Secrets cluster-wide by design (see
   [OPERATOR.md](../OPERATOR.md) for the trust boundary).
 
 ## Verification status (honest)

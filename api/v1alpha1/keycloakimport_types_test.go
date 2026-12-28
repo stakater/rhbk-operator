@@ -50,7 +50,7 @@ func TestHasSecretReference(t *testing.T) {
 		{
 			name: "value-only substitution must not panic",
 			substitutions: []SecretOptionVar{
-				{Name: "DISPLAY_NAME", Value: "My Realm"},
+				{Name: "DISPLAY_NAME", Value: &[]string{"My Realm"}[0]},
 			},
 			secretName: "realm-secret",
 			want:       false,
@@ -58,7 +58,7 @@ func TestHasSecretReference(t *testing.T) {
 		{
 			name: "mixed value-only and matching secret reference",
 			substitutions: []SecretOptionVar{
-				{Name: "DISPLAY_NAME", Value: "My Realm"},
+				{Name: "DISPLAY_NAME", Value: &[]string{"My Realm"}[0]},
 				{
 					Name: "VAR",
 					Secret: &v1.SecretKeySelector{

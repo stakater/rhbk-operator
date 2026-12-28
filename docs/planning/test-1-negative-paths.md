@@ -24,7 +24,7 @@ substitution panic regression (FIX.1). This story closes what remains.
    Ready=False, message "Realm secret not ready", no import secret and no
    job in the target namespace.
 2. Import whose realm JSON references an **undefined variable**
-   (`%MISSING%`, `missingkey=error`) → same contract.
+   (`%.MISSING%`, `missingkey=error`) → same contract.
 3. **Watch mappers** `handleSecretChanged` / `handleRHBKChanged` /
    `handleJobChanged`: direct calls against envtest state pin that an
    owner-labeled or referenced secret, the target Keycloak, and an

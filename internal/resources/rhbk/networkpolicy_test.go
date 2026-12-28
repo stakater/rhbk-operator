@@ -1,6 +1,7 @@
 package rhbk
 
 import (
+	"reflect"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -35,46 +36,42 @@ func TestNetworkPolicyBuild(t *testing.T) {
 		t.Fatalf("expected 3 ingress rules (jgroups, https, management), got %d", len(spec.Ingress))
 	}
 
-	type rule struct {
-		port int32
-		// exactly one of:
-		fromPodApp       string // same-namespace pod selector
-		fromNamespaceKey string // namespace selector label key
-		fromNamespaceVal string
+	namespace := func(label, value string) networkingv1.NetworkPolicyPeer {
+		return networkingv1.NetworkPolicyPeer{NamespaceSelector: &metav1.LabelSelector{
+			MatchLabels: map[string]string{label: value},
+		}}
 	}
-	want := []rule{
-		{port: DiscoveryPort, fromPodApp: "rhbk"},
-		{port: HttpsPort, fromNamespaceKey: "policy-group.network.openshift.io/ingress", fromNamespaceVal: ""},
-		{port: ManagementPort, fromNamespaceKey: "network.openshift.io/policy-group", fromNamespaceVal: "monitoring"},
+	want := []struct {
+		ports []int
+		from  []networkingv1.NetworkPolicyPeer
+	}{
+		// No namespace selector: other namespaces must not reach the cache.
+		{[]int{7800, 57800}, []networkingv1.NetworkPolicyPeer{{PodSelector: &metav1.LabelSelector{
+			MatchLabels: map[string]string{"app": "rhbk"},
+		}}}},
+		{[]int{8443}, []networkingv1.NetworkPolicyPeer{
+			namespace("policy-group.network.openshift.io/ingress", ""),
+			namespace("policy-group.network.openshift.io/host-network", ""),
+		}},
+		{[]int{9000}, []networkingv1.NetworkPolicyPeer{
+			namespace("network.openshift.io/policy-group", "monitoring"),
+		}},
 	}
 
 	for i, w := range want {
 		r := spec.Ingress[i]
-		if len(r.Ports) != 1 || r.Ports[0].Port == nil || r.Ports[0].Port.IntValue() != int(w.port) {
-			t.Errorf("rule %d: expected port %d, got %+v", i, w.port, r.Ports)
+		var ports []int
+		for _, p := range r.Ports {
+			if p.Protocol == nil || *p.Protocol != corev1.ProtocolTCP {
+				t.Errorf("rule %d: expected TCP, got %v", i, p.Protocol)
+			}
+			ports = append(ports, p.Port.IntValue())
 		}
-		if r.Ports[0].Protocol == nil || *r.Ports[0].Protocol != corev1.ProtocolTCP {
-			t.Errorf("rule %d: expected TCP", i)
+		if !reflect.DeepEqual(ports, w.ports) {
+			t.Errorf("rule %d: ports = %v, want %v", i, ports, w.ports)
 		}
-		if len(r.From) != 1 {
-			t.Fatalf("rule %d: expected exactly 1 peer, got %d", i, len(r.From))
-		}
-		peer := r.From[0]
-		if w.fromPodApp != "" {
-			if peer.PodSelector == nil || peer.PodSelector.MatchLabels["app"] != w.fromPodApp {
-				t.Errorf("rule %d: expected same-namespace pod peer app=%s, got %+v", i, w.fromPodApp, peer)
-			}
-			if peer.NamespaceSelector != nil {
-				t.Errorf("rule %d: jgroups peer must NOT select other namespaces (tenant isolation)", i)
-			}
-		} else {
-			if peer.NamespaceSelector == nil {
-				t.Fatalf("rule %d: expected namespace peer, got %+v", i, peer)
-			}
-			if got, ok := peer.NamespaceSelector.MatchLabels[w.fromNamespaceKey]; !ok || got != w.fromNamespaceVal {
-				t.Errorf("rule %d: expected namespace label %s=%q, got %v",
-					i, w.fromNamespaceKey, w.fromNamespaceVal, peer.NamespaceSelector.MatchLabels)
-			}
+		if !reflect.DeepEqual(r.From, w.from) {
+			t.Errorf("rule %d: from = %+v, want %+v", i, r.From, w.from)
 		}
 	}
 

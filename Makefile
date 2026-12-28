@@ -116,10 +116,18 @@ vet: ## Run go vet against code.
 test: manifests generate fmt vet envtest ## Run tests.
 	KUBEBUILDER_ASSETS="$(shell $(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" go test $$(go list ./... | grep -v /e2e) -v -coverprofile cover.out
 
-# Utilize Kind or modify the e2e tests to load the image locally, enabling compatibility with other vendors.
-.PHONY: test-e2e  # Run the e2e tests against a Kind k8s instance that is spun up.
-test-e2e:
-	go test ./test/e2e/ -v -ginkgo.v
+# Longer than go test's own 10m limit; one instance alone may take 10m to start.
+E2E_TIMEOUT ?= 90m
+
+.PHONY: test-e2e
+test-e2e: ## Run the e2e suite against the current OpenShift context (docs/e2e.md).
+	go test ./test/e2e/ -count=1 -timeout $(E2E_TIMEOUT) -v -ginkgo.v -ginkgo.timeout $(E2E_TIMEOUT)
+
+.PHONY: release-gate
+release-gate: ## Check that a new catalog version has a recorded green e2e run.
+	hack/check-release-gate.sh $(RELEASE_BASE)
+
+RELEASE_BASE ?= origin/main
 
 .PHONY: lint
 lint: golangci-lint ## Run golangci-lint linter & yamllint
@@ -129,14 +137,13 @@ lint: golangci-lint ## Run golangci-lint linter & yamllint
 lint-fix: golangci-lint ## Run golangci-lint linter and perform fixes
 	$(GOLANGCI_LINT) run --fix
 
+# The Go version of go.mod, as in CI: golangci-lint can fail to type-check under
+# a newer local Go.
 .PHONY: verify
-verify: test lint codegen-check ## Single validation gate (DX.1) — DoD, CI and the post-edit hook run this
-	@echo "✅ verify passed"
-
-.PHONY: codegen-check
-codegen-check: ## Fail if generated artifacts (CRDs, RBAC, deepcopy) are stale
-	@git diff --exit-code --stat config/crd config/rbac api/v1alpha1/zz_generated.deepcopy.go || \
-		{ echo "✗ generated artifacts out of date — commit the files 'make manifests generate' regenerated"; exit 1; }
+verify: export GOTOOLCHAIN = go$(shell sed -n 's/^go //p' go.mod)+auto
+verify: ## Single validation gate (DX.1): formatting and generated files current, then vet, build, lint and test.
+	hack/verify-no-diff.sh $(MAKE) fmt manifests generate
+	$(MAKE) vet build lint test
 
 ##@ Build
 
@@ -354,3 +361,7 @@ catalog-build: opm ## Build a catalog image.
 .PHONY: catalog-push
 catalog-push: ## Push a catalog image.
 	$(MAKE) docker-push IMG=$(CATALOG_IMG)
+
+.PHONY: catalog-validate
+catalog-validate: ## Check that every released version can upgrade to the catalog's channel head.
+	git tag -l 'v*' | go run ./hack/catalogcheck $(CATALOG_DIR_PATH)

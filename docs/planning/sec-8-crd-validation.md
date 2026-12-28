@@ -24,19 +24,21 @@ no webhook infrastructure.
 
 ## Design (all in `api/v1alpha1`, CRDs regenerated)
 
-- `Version`: pattern `^(sha256:[a-fA-F0-9]{64}|[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}(@sha256:[a-fA-F0-9]{64})?)$`
+- `Version`: pattern `^(sha256:[a-f0-9]{64}|[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}(@sha256:[a-f0-9]{64})?)$`
   (tag, tag@digest, bare digest — matches SEC.6's `ImageReference`).
 - `Instances`: `Minimum=1`.
 - `SecretOption` (type-level): `!(has(self.value) && has(self.secret))` —
   never both; "neither" stays legal here because optional fields
   (admin password) rely on it.
-- `PostgresDatabase.Host/Port/User`: `has(self.value) || has(self.secret)`
-  — required wiring must actually be wired. `Password`: `has(self.secret)`
+- `PostgresDatabase.Host/Port/User` and `Provider.URL`: a non-empty value or
+  a secret — required wiring must actually be wired. `Password`: `has(self.secret)`
   (with SEC.7's no-inline rule this makes the DB password a real secret
   reference, not `{}`).
 - `SecretOptionVar` (type-level): not-both, plus
   `has(self.value) || has(self.secret)` — the "neither" substitution shape
-  (FIX.1's panic input) is now rejected at admission.
+  (FIX.1's panic input) is now rejected at admission. An explicit
+  `value: ""` stays legal, so `Value` is a pointer: with `omitempty` on a
+  string, the operator's own update would drop it and be rejected.
 - `KeycloakInstance.Name/Namespace`: `MinLength=1`.
 - NOT validating `spec.json` as JSON — CEL cannot parse JSON; honest gap,
   webhook story if it ever matters.
