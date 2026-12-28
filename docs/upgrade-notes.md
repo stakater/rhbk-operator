@@ -2,7 +2,7 @@
 
 Steps that a team must do because of a change in the operator or its CRDs.
 
-## Unreleased
+## v0.0.24
 
 - **The operator upgrade restarts the Keycloak pods.** The pods get new
   security settings, so each instance rolls once, one pod at a time, directly
