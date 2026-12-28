@@ -103,6 +103,7 @@ loads providers without a custom image build. Full comparison:
 ## Developing
 
 ```sh
+make verify   # the gate: no stale files, then vet, build, lint, test
 make test     # manifests, generate, fmt, vet, envtest suite
 make lint     # golangci-lint
 make test-e2e # e2e suite on an OpenShift cluster, see docs/e2e.md

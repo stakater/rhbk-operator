@@ -11,6 +11,25 @@ on:
       - 'examples/**'
 
 jobs:
+  verify:
+    name: make verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Run make verify
+        run: make verify
+
   release-gate:
     name: Release gate
     runs-on: ubuntu-latest

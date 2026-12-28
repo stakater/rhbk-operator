@@ -137,6 +137,14 @@ lint: golangci-lint ## Run golangci-lint linter & yamllint
 lint-fix: golangci-lint ## Run golangci-lint linter and perform fixes
 	$(GOLANGCI_LINT) run --fix
 
+# The Go version of go.mod, as in CI: golangci-lint can fail to type-check under
+# a newer local Go.
+.PHONY: verify
+verify: export GOTOOLCHAIN = go$(shell sed -n 's/^go //p' go.mod)+auto
+verify: ## Single validation gate (DX.1): formatting and generated files current, then vet, build, lint and test.
+	hack/verify-no-diff.sh $(MAKE) fmt manifests generate
+	$(MAKE) vet build lint test
+
 ##@ Build
 
 .PHONY: build

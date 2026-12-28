@@ -35,7 +35,7 @@ quality claims are grounded in those, not assumed from green CI.
 | Spec first | Spec-driven development | vision → story → planning doc **before code**, in order | workflow rule in CLAUDE.md; planning doc committed before implementation |
 | Immutable decisions | ADRs (Nygard) | `docs/adr/` — accepted ADRs are never edited, only superseded | ADR convention in CLAUDE.md; review |
 | Story-driven delivery | user stories / agile | house format + **Done:** line + lifecycle (below), one story at a time | roadmap convention; PR descriptions cite the story |
-| Test-first | TDD (Beck) | red → green → refactor; envtest for controllers, table-driven units for pure logic | review today; a `make verify` + edit-hook (as in kube-ward) is a Draft DX story — until then this relies on discipline |
+| Test-first | TDD (Beck) | red → green → refactor; envtest for controllers, table-driven units for pure logic | `make verify` + the post-edit hook (`hack/verify-hook.sh`, DX.1) and CI's verify job |
 | Domain modeling | DDD (Evans) | builders own resources, reconcilers orchestrate; CRD types are the domain language | repo-map split in CLAUDE.md; review |
 | Production evaluation | eval-driven development | security findings and operational incidents from live team instances become labeled issues → stories → fixes | GitHub issues with `security`/`severity/*` labels; roadmap SEC epic |
 | Adversarial review | multi-agent verification | `/code-review` on non-trivial PRs: independent finder angles → cross-verified findings | the review flow |
