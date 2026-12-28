@@ -66,6 +66,12 @@ epic is what makes the TEN epic safe to offer.
 |---|---|
 | **FEAT.1** — As a team admin, I want to mount keys of a Secret in my namespace as read-only files in the Keycloak container, so that features that read a file (e.g. a Kerberos keytab for SPNEGO) work without a custom image or a pod patch. **Done:** `spec.secretMounts` renders a read-only `subPath` mount; invalid paths and Secret references rejected at admission (envtest); OpenShift e2e proves Keycloak can read the file; README updated. [Plan](planning/feat-1-secret-mounts.md) | 🔨 In progress |
 
+## Epic TEST — failure-mode coverage
+
+| Story | Status |
+|---|---|
+| **TEST.1** — As an operator of the operator, I want every failure mode a team can trigger (missing substitution secrets, broken realm templates) to be covered by envtest, asserting both the behavior (nothing created) and the Ready condition message, so that error handling is a tested contract instead of a hope. **Done:** missing-secret and bad-template imports leave Ready=False with the documented message and create nothing; watch mappers (secret/RHBK/job → import requests) pinned by tests; ServiceMonitor creation asserted. [Plan](planning/test-1-negative-paths.md) · closes #27 | ✅ Done |
+
 ## Epic DX — developer experience
 
 | Story | Status |

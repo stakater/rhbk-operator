@@ -23,6 +23,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	route "github.com/openshift/api/route/v1"
+	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	"github.com/redhat-cop/operator-utils/pkg/util/apis"
 	appsv1 "k8s.io/api/apps/v1"
 	v1 "k8s.io/api/core/v1"
@@ -336,6 +337,15 @@ var _ = Describe("Keycloak Controller", func() {
 			}, svc)
 
 			Expect(err).NotTo(HaveOccurred())
+
+			By("Checking the ServiceMonitor has been created and is owned (TEST.1, #27)")
+			sm := &monitoringv1.ServiceMonitor{}
+			err = k8sClient.Get(ctx, client.ObjectKey{
+				Name:      keycloak.Name + "-servicemonitor",
+				Namespace: keycloak.Namespace,
+			}, sm)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(HasOwnerRef(keycloak, sm)).To(BeTrue())
 			Expect(svc.Annotations).To(HaveKeyWithValue(
 				"service.beta.openshift.io/serving-cert-secret-name", keycloak.Name+"-tls"))
 			Expect(svc.Spec.Ports).To(ContainElements(
