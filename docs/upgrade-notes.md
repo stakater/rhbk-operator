@@ -4,6 +4,11 @@ Steps that a team must do because of a change in the operator or its CRDs.
 
 ## Unreleased
 
+- **The operator upgrade restarts the Keycloak pods.** The pods get new
+  security settings, so each instance rolls once, one pod at a time, directly
+  after the operator upgrade. An instance with one replica is not available
+  during its restart. Upgrade the operator in a maintenance window, or set
+  `spec.instances: 2` or more before the upgrade.
 - **`spec.providers[].sha256` (SEC.2).** Set the digest of each provider JAR
   directly after the operator upgrade (`sha256sum <file>.jar`). Before the
   upgrade it has no effect: the old CRD drops the field. Until it is set, the
