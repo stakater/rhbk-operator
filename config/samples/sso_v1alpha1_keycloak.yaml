@@ -39,6 +39,13 @@ spec:
 #  realmImportPolicy:
 #    allowedNamespaces:
 #      - team-a
+#  Mount a Secret key as a read-only file, e.g. a Kerberos keytab. The pod
+#  does not start until the Secret and key exist:
+#  secretMounts:
+#    - mountPath: /etc/krb5.keytab
+#      secret:
+#        name: rhbk-krb5-keytab
+#        key: krb5.keytab
 #  trustedCABundles:
 #    name: openshift-service-ca.crt
 #  providers:
