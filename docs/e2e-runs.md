@@ -8,7 +8,8 @@ this table (`hack/check-release-gate.sh`,
 - **Result**: `pass` or `fail`.
 - **Evidence**: a link to the log of the run.
 
-No run is recorded yet. The gate applies from the first version after v0.0.23.
+The gate applies from the first version after v0.0.23.
 
 | Version | Commit | Date | Cluster | Result | Evidence |
 |---|---|---|---|---|---|
+| v0.0.24 | 6d064a7 | 2026-12-28 | Internal, OpenShift 4.21.32 | pass | [log](e2e-runs/v0.0.24-2026-12-28.log) |
