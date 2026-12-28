@@ -1,3 +1,10 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .name }}-db
+stringData:
+  password: "{{ .dbPassword }}"
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -21,7 +28,10 @@ spec:
             - name: POSTGRESQL_USER
               value: "{{ .dbUser }}"
             - name: POSTGRESQL_PASSWORD
-              value: "{{ .dbPassword }}"
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .name }}-db
+                  key: password
             - name: POSTGRESQL_DATABASE
               value: keycloak
           ports:

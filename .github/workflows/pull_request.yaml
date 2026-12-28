@@ -11,6 +11,23 @@ on:
       - 'examples/**'
 
 jobs:
+  release-gate:
+    name: Release gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the e2e record of a new version
+        run: hack/check-release-gate.sh "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+
   operator-pull-request:
     name: Operator Pull Request
     uses: stakater/.github/.github/workflows/operator_pull_request.yaml@main
@@ -22,3 +39,24 @@ jobs:
     with:
       ENABLE_LINTING: true
       ENABLE_UNIT_TESTS: true
+
+  catalog-validate:
+    name: Catalog Validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          # The check compares the channel with every release tag.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: make catalog-validate
+        run: make catalog-validate

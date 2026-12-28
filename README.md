@@ -79,7 +79,7 @@ JSON stays safe to commit to Git.
 
 | CRD | Purpose | Key fields |
 |---|---|---|
-| `Keycloak` | One RHBK deployment | `version`, `instances`, `database`, `admin`, `providers`, `networkOptions`, `sizing`, `trustedCABundles`, `additionalOptions` (escape hatch: any `KC_*` env) |
+| `Keycloak` | One RHBK deployment | `version`, `instances`, `database`, `admin`, `providers`, `networkOptions`, `sizing`, `trustedCABundles`, `secretMounts` (Secret keys as read-only files, e.g. a Kerberos keytab), `additionalOptions` (escape hatch: any `KC_*` env) |
 | `KeycloakImport` | Declarative realm import | `keycloakInstance`, `json`, `substitutions`, `overrideIfExists` |
 
 Full samples in [config/samples/](config/samples/).
@@ -105,6 +105,7 @@ loads providers without a custom image build. Full comparison:
 ```sh
 make test     # manifests, generate, fmt, vet, envtest suite
 make lint     # golangci-lint
+make test-e2e # e2e suite on an OpenShift cluster, see docs/e2e.md
 make install run  # CRDs + run the manager locally
 ```
 
